@@ -103,7 +103,7 @@ The model header identifies the developer, release, lifecycle, retirement date i
 
 Generate alternatives from the same eligible task and view, excluding the current model. Label the task and access type that make each alternative relevant. If none qualify, link to the filtered catalog.
 
-“Report wrong data” opens a prefilled `mailto:` link to a configured project contact. Include only the public model/listing ID, release ID, and page URL. Provide a copyable template if no mail client is configured. Explain that sending email shares the sender's address with the recipient; ask for a public source link and no sensitive information. The site stores no submissions.
+“Report wrong data” opens a prefilled `mailto:` link to a configured project contact. Use the subject `Data correction: <Model Name>` and exactly two body lines: `Model: <Model Name>` and `What's wrong: `. Provide a copyable template if no mail client is configured. Explain that sending email shares the sender's address with the recipient; ask for a public source link and no sensitive information. The site stores no submissions.
 
 ## 4. Catalog and evidence contracts
 

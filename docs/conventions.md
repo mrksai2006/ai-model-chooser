@@ -121,7 +121,7 @@ Build with `Release.asOf`. In the browser, use `Math.max(Date.now(), asOfMs)` an
 
 ## 7. Privacy, publication rights, and exports
 
-- Keep search text in memory. Allow only recognized task, view, and filter IDs in URL fragments. Do not collect prompts, files, personal profiles, or search history. Use local assets and system fonts. Keep the correction email template limited to public IDs and the canonical page URL.
+- Keep search text in memory. Allow only recognized task, view, and filter IDs in URL fragments. Do not collect prompts, files, personal profiles, or search history. Use local assets and system fonts. Use the correction email subject `Data correction: <Model Name>` and exactly two body lines: `Model: <Model Name>` and `What's wrong: `.
 - Render imported text through escaped Astro expressions or DOM `textContent`. Validate external HTTPS URLs. Do not inject provider markup with `set:html` or `innerHTML`.
 - Read `OPENROUTER_API_KEY` only in the optional local importer, from an ignored environment file. Never use a `PUBLIC_` prefix for secrets. Builds, fixtures, browser bundles, and deployment jobs must work without provider credentials.
 - Check original-source rights independently for public Git storage, display, ranking, history, and exports. Unknown permission means exclusion. Apply the [Artificial Analysis restriction](./architecture.md#51-source-adapters) through intermediaries and manual imports too. Respect terms, robots.txt, rate limits, and attribution requirements.

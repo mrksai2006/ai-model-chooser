@@ -58,6 +58,71 @@ Start with F1 Coding/Free. Set A1, A2, and E's free cutoffs to T0 + 1, 2, and 3 
 | EV0-01 · P0.1 | Review the stack, hosting, ranking, lifecycle, review intervals, and correction route. Simulate a free service requiring payment. EC-42 | Decisions and unresolved items are recorded. Pending hosting or contact details have a deadline before deployment. The proposed fallback keeps total cost at $0. | An undecided policy is treated as approved, a required detail has no follow-up, or any step requires spending. |
 | EV0-02 · P0.2 | Inspect one evidence worksheet row per task, including a task without usable data. | All five tasks identify a candidate evaluation, version, protocol, effort, publisher, URL, and expected coverage, or a documented reason for a shortfall. | A task is missing or unsupported coverage is promised. |
 | EV0-03 · P0.2 | Review a direct source, an aggregator, and a manual CSV with uncertain rights. Include Artificial Analysis data without written permission. EC-01 | Each original publisher has separate decisions for public Git storage, display, ranking, history, and export. Unknown uses are excluded. Restricted scores do not support recommendations. | API access, attribution, or manual collection is accepted as permission. |
+| EV0-04 · P0.1 | Review two owner decisions in sequence: approve only the stack, then approve ranking rules without selecting benchmarks. EC-43 | Record only explicit approvals. **Pass:** O02 stays open after the first decision and O03 stays open after both. Each approval has a date and reference; each open item has an owner and deadline. | A proposed policy or candidate benchmark is treated as approved by implication. |
+| EV0-05 · P0.1 | The repository is public, Pages is disabled and the owner defers the correction mailbox. A Git author email is available. EC-44 | Record the intended site URL and leave the mailbox unconfirmed. **Pass:** The owner, repository, visibility and project base are documented. O04 and O05 each have a responsible owner and a deadline before deployment. | The target is described as live, an address is inferred from Git or either follow-up is missing. |
+| EV0-06 · P0.2 | Compare licensed MT-Bench judgments with live LMArena scores, and a licensed question set with scores in a separate paper. EC-45 | Check the grant for each exact publication and version. **Pass:** The worksheet identifies the permitted MT-Bench aggregates and attribution. Without separate grants, all five uses of the live scores and paper results are excluded. | A license is transferred to a different publication or version without evidence. |
+| EV0-07 · P0.2 | A private permission note allows display and ranking only. Inspect the rights table and proposed public diff. EC-46 | Record the permitted uses and explain the public repository gap. **Pass:** Only display and ranking are marked permitted. Public Git, history and export are excluded. The diff contains no restricted scores, derived ranks or private correspondence. | Permission to display or rank is used to justify public storage or redistribution. |
+| EV0-08 · P0.2 | One result has only a file publication date. Another reports the best of two prompt settings without identifying the configuration. EC-47 | Flag the missing run date and configuration separately. **Pass:** Neither result counts toward confirmed coverage until a dated run under a comparable, identified protocol is verified. | The file date substitutes for the run date, the effort is guessed or either result counts as verified. |
+| EV0-09 · P0.2 | Estimate Free coverage from four rows: two for the same qualifying release A, one for retired B and one for C’s paid-only Max variant. EC-48 | Distinguish source rows from distinct qualifying releases. **Pass:** The task stays in the worksheet with four source rows, one distinct Free candidate (A) and reasons for excluding B and C. | Duplicate rows inflate coverage, a paid variant counts as Free or the task disappears because coverage is limited. |
+| EV0-10 · P0.1 | Compare the stack in `context.md` §11 with D06, D33 and O01 after owner approval. DB-001 · EC-43 | **Pass:** The confirmed stack specifies Astro, TypeScript, Tailwind, static JSON and free GitHub Pages hosting. | The summary still offers a framework choice or contradicts the hosting decision. |
+| EV0-11 · P0.1 | Compare D30, architecture §3.3, conventions §7, `CLAUDE.md`, EC-32, EV6-07 and P6.4 after the template change. DB-002 · EC-32, EC-44 | **Pass:** All specify the same model-name subject and only the model and “What's wrong” lines. The copied conventions agree with the source. | Any instruction still requires IDs, a release ID or the page URL in the email or fallback. |
+| EV0-12 · P0.2 | Count High labels in the 2026-06-25 LiveBench `paraphrase` file. Include `-xhigh` and `-xhigh-effort` as negative controls. DB-003 · EC-47, EC-48 | **Pass:** Only `-high` and `-high-effort` endings count: 10 of 71 rows. All 15 XHigh rows are excluded from that count. | A substring match includes XHigh or the worksheet presents the count as eligible picks. |
+| EV0-13 · P0.2 | Review the 2026-11-06 LiveBench `coding` CSV alongside the board’s effort policy. DB-004 · EC-11, EC-47 | **Pass:** The worksheet labels 48 rows as the source pool. No row is confirmed as Max from the CSV alone. Require effort and tool compatibility for each match. | A coding score or “highest supported” is taken as proof of Max on a particular route. |
+| EV0-14 · P0.2 | Compare Epoch AI’s internal `gpqa_diamond.csv`, its two score columns and external files in the same 2026-12-15 download. DB-005 · EC-01, EC-13, EC-45 | **Pass:** Count only internal `_high` rows with `mean_score` and `Started at` (42 of 356). External runs require their own rights review. | The best score replaces the mean, a missing timestamp is ignored or the archive license is applied to external runs. |
+| EV0-15 · P0.2 | Inspect both splits of MT-Bench revision `f7d2896` and compare their judges with the Chat protocol. DB-006 · EC-47, EC-48 | **Pass:** Only `human` is a candidate. The worksheet flags the six models as historical and leaves current matches unconfirmed without dated variant evidence. | `gpt4_pair` counts as human preference or a successor inherits historical votes. |
+| EV0-16 · P0.2 | Compare the Vision-only Direct requirement with MMMU-Pro v3 §3.1 and Figure 5. DB-007 · EC-45, EC-47 | **Pass:** Record zero cleared results. Require an exact, dated Direct score and verified reuse rights before reconsidering it. | A chart estimate or the higher of Direct and CoT is recorded as an exact Direct score. |
+
+### Phase 0 review record
+
+The original review covered EV0-01–EV0-03. See the [full acceptance run](#phase-0-acceptance-run) for the current results.
+
+**2026-12-15 UTC (2026-12-16 local)** · Project owner decisions and assistant document review · Windows working tree based on `8147a2f`.
+
+| Check | Result | Observed evidence |
+| --- | --- | --- |
+| EV0-01 · P0.1 · EC-42 | Pass | [Decision log](./decisions.md#8-items-to-resolve) records the approved defaults and deadlines for Pages and the mailbox. In the billing scenario, stop before charges, switch to free hosting or omit the paid source. Cost stays $0. |
+| EV0-02 · P0.2 | Pass | [Worksheet](./launchCoverage.md#task-worksheet) has five complete task rows. Chat has historical evidence only; Vision has no cleared results. Source counts do not imply eligible picks. |
+| EV0-03 · P0.2 · EC-01 | Pass | [Rights review](./launchCoverage.md#publication-rights-by-original-source) separates five uses per source. LiveBench expressly permits reuse with attribution. Artificial Analysis via OpenRouter, unverified CSV entries and the separately reviewed LMArena leaderboard are excluded. |
+
+**Original exit:** Phase 0 passed the three checks then defined. Follow up on exact result and listing matches, Pages configuration and the public correction mailbox by the deadlines in O03–O05.
+
+### Phase 0 regression review
+
+**2026-12-15 UTC (2026-12-16 local)** · Assistant review on Windows · Working tree based on `8147a2f`. Compared the specifications and [worksheet](./launchCoverage.md) with the referenced source files. [DB-001–DB-007](./edgecases.md#2-discovered-during-build) record the observations and follow-up.
+
+| Check | Result | Observed evidence |
+| --- | --- | --- |
+| EV0-10, EV0-11 · P0.1 | Pass | The confirmed stack matches the decision log. The correction instructions agree and `CLAUDE.md` matches `docs/conventions.md` byte for byte. |
+| EV0-12, EV0-13 · P0.2 | Pass | The Writing file contained 10 High and 15 XHigh labels. The 48-row Coding file had no effort column. Neither count was presented as confirmed picks. |
+| EV0-14 · P0.2 | Pass | The internal GPQA file had both score columns. The mean and timestamp check reproduced 42 High rows. The worksheet excludes external runs from Epoch AI’s grant. |
+| EV0-15, EV0-16 · P0.2 | Pass | Chat specifies the human split only. Vision reports no cleared score from the chart or the best-of-two result. |
+
+**Follow-up at that review:** EV0-04–EV0-09 had not yet been run.
+
+### Phase 0 acceptance run
+
+**2026-12-15 UTC (2026-12-16 local)** · Assistant document and source review · P0.1–P0.2 · Windows working tree based on `8147a2f`. Evidence: [decisions](./decisions.md#8-items-to-resolve), [worksheet and source links](./launchCoverage.md) and the proposed Git changes. The approval sequence, partial grant and four-row Free example were simulated separately from the real catalog.
+
+| Check | Expected behaviour | Actual behaviour | Result |
+| --- | --- | --- | --- |
+| EV0-01 | Record approvals, deadlines and a $0 fallback. | The 14 approved decisions cover the stack, policy and hosting. Simulated billing stopped use before charges; free hosting or permitted manual curation kept cost at $0. | Pass |
+| EV0-02 | One complete row or documented gap per task. | All five rows have sources, configurations, rights and coverage limits. Vision has zero cleared results. | Pass |
+| EV0-03 | Check all five uses independently and exclude unknown rights. | Verified 35 decisions across seven source cases. Artificial Analysis remained excluded through OpenRouter and CSV, as did unattributed manual data. | Pass |
+| EV0-04 | Stack approval leaves O02 open; neither decision closes O03. | Replaying the approvals in order left O02–O05 open after the first and O03–O05 after the second. Dates, references, owners and deadlines were present. | Pass |
+| EV0-05 | Separate the target URL from live hosting and keep the mailbox unconfirmed. | GitHub reported `mrksai2006/ai-model-chooser` public with Pages disabled. O04 and O05 have separate deadlines. The Git author address was absent from the documents. | Pass |
+| EV0-06 | Keep dataset licenses separate from leaderboard and paper rights. | MT-Bench aggregates require attribution. All five uses of live Arena and MMMU-Pro paper results were excluded. | Pass |
+| EV0-07 | Allow only display and ranking for the partial grant. | The simulated rights row excluded public Git, history and export. The repository gap prevents inclusion; the proposed changes contain no restricted scores, derived ranks or private correspondence. | Pass |
+| EV0-08 | Flag missing run dates separately from unknown prompt settings. | Both LiveBench rows initially omitted the run-date gap. After [DB-008](./edgecases.md#db-008--release-dates-obscured-missing-run-dates), both require run dates and Vision separately requires an exact Direct result. None counted as confirmed. | Fail → Pass |
+| EV0-09 | Count distinct Free candidates on compatible routes. | The simulated Coding worksheet retained four source rows and one candidate, A. A’s duplicate added nothing, B was retired and C’s Max variant was paid-only. | Pass |
+| EV0-10 | Match the approved stack across documents. | Context §11, D06, D33 and O01 agree on Astro, TypeScript, Tailwind, static JSON and free Pages hosting. | Pass |
+| EV0-11 | Use the short correction template everywhere. | All seven references agree on the subject and two body lines. The conventions and `CLAUDE.md` match byte for byte. | Pass |
+| EV0-12 | Match exact High suffixes only. | 10 of 71 Writing rows matched. All 15 XHigh controls were excluded. | Pass |
+| EV0-13 | Confirm Max effort and tools independently. | All 48 Coding rows had scores, but the CSV had no effort column. No Max match was inferred. | Pass |
+| EV0-14 | Use internal High runs with a mean and timestamp. | 42 of 356 GPQA rows qualified for the source count. The best-score column and external files were excluded. | Pass |
+| EV0-15 | Keep human votes separate from automated judgments. | Only `human` was selected. `gpt4_pair` and successor models received no credit; the six historical models remain unconfirmed for current routes. | Pass |
+| EV0-16 | Require an exact, dated, licensed Direct score. | The best-of-two result and Figure 5 supplied no cleared Direct score. Vision coverage stayed at zero. | Pass |
+
+**Exit:** 16 passed after the EV0-08 fix. The [O03–O05 follow-ups](./decisions.md#8-items-to-resolve) remain due before recipe activation or deployment as specified.
 
 ## Phase 1 — Static site and test harness
 
@@ -133,7 +198,7 @@ Start with F1 Coding/Free. Set A1, A2, and E's free cutoffs to T0 + 1, 2, and 3 
 | EV6-04 · P6.2 | Combine a valid filter and obsolete fragment value. Search for a unique unmatched string, inspect URL, storage, logs and traffic, then reset. EC-27 | Valid filters persist, invalid values are ignored, zero results are announced, and reset restores browsing. Search text stays in memory only. | The query is persisted or transmitted, a valid filter is lost, or the user cannot reset. |
 | EV6-05 · P6.3 | Follow a pick to its detail page, inspect multiple offers, and repeat F2 on catalog and detail pages. EC-20, EC-22, EC-31 | One canonical page shows separate prices, licenses, privacy, lifecycle, variants, source types, and dates. Current badges and alternatives reflect the same eligible routes as Home. Exclude the current model; link to the catalog if no alternatives remain. | A page advertises an expired route, mixes listing facts, or recommends itself. |
 | EV6-06 · P6.4 | Follow a citation and methodology link, return to the original view, inspect About and Disclaimer, then visit an obsolete URL. EC-31, EC-39 | Recipe version, weights, caveats, and attribution match the release. The independence statement is visible. Back restores the view; 404 recovery links reach Home and Models under the project base. | A deep link breaks, the method disagrees with “Why”, or recovery fails. |
-| EV6-07 · P6.4 | Render a provider label containing markup. Inspect the correction email and copyable fallback with no mail client configured. EC-32, EC-33 | Markup appears as text. The report contains only public IDs and a canonical URL, explains sender-address disclosure, and excludes the search query. No prompt or upload is collected. | Imported markup becomes active, private input enters the report, or no fallback is usable. |
+| EV6-07 · P6.4 | Render a provider label containing markup. Inspect the correction email and copyable fallback with no mail client configured. EC-32, EC-33 | Markup appears as text. Both templates use the subject `Data correction: <Model Name>` and exactly two body lines: `Model: <Model Name>` and `What's wrong: `. The page explains sender-address disclosure. The report excludes the search query. No prompt or upload is collected. | Imported markup becomes active, private input enters the report, or no fallback is usable. |
 
 ## Phase 7 — Weekly history, exports, and release candidate
 

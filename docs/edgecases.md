@@ -66,7 +66,7 @@ Use the case IDs in tests and review notes. The work-block references point to t
 | EC-29 | JavaScript is unavailable. | Keep HTML anchor navigation, expandable evidence, and usable links. Label results as a dated snapshot and show verification and cutoff dates. | JavaScript-disabled preview |
 | EC-30 | Long names and limits wrap on a narrow display, or the visitor uses only a keyboard. | Keep actions and warnings readable without horizontal page scrolling. Provide visible focus, text alongside badges, usable controls, and announced changes. | Mobile and keyboard review |
 | EC-31 | A model has no qualifying alternative, or a visitor follows an obsolete model URL. | Exclude the current model from alternatives. Link to the filtered catalog if none remain. The 404 page offers working Home and Models links. | Direct-link tests |
-| EC-32 | No email client is configured, or a page contains a visitor's search terms. | Provide a copyable correction template. Include only public IDs and the canonical URL. Explain sender-address disclosure and omit search text and personal details. | Manual review |
+| EC-32 | No email client is configured, or a page contains a visitor's search terms. | Provide a copyable correction template with the subject `Data correction: <Model Name>` and exactly two body lines: `Model: <Model Name>` and `What's wrong: `. Explain sender-address disclosure and omit search text and personal details. | Manual review |
 | EC-33 | Imported labels contain markup, or a free cloud route accepts personal documents. | Render imported text literally. Validate destination URLs and show the personal-information warning before leaving. Do not collect prompts or uploads on the chooser. | Browser inspection |
 
 **Weekly history, exports, and deployment** · P7.1–P8.4 · [Architecture §8](./architecture.md#8-weekly-history-and-downloads) and [§10](./architecture.md#10-build-deployment-and-recovery)
@@ -83,9 +83,94 @@ Use the case IDs in tests and review notes. The work-block references point to t
 | EC-41 | Validation or browser checks fail, or a rollback would restore withdrawn data. | Keep the last passing deployment on failure. For corrections, recheck current permissions and expiry before rebuilding. Publish only the tested artifact. | Deployment rehearsal |
 | EC-42 | Hosting or a source adapter would start incurring charges. | Stop before charges apply. Reduce usage, use permitted manual curation, or move the static output to an approved free host. | Maintainer review |
 
+**Decisions and evidence feasibility** · P0.1–P0.2 · [Decision log](./decisions.md#8-items-to-resolve) and [launch coverage worksheet](./launchCoverage.md)
+
+| ID | Trigger | Expected behavior | Verify with |
+| --- | --- | --- | --- |
+| EC-43 | The owner approves the stack but leaves a policy undecided, or approves ranking rules without selecting benchmarks. | Record only the decisions explicitly approved, with the date and reference. Assign each open item an owner and deadline. Policy approval alone does not clear a score for ranking. | EV0-01 · Decision log |
+| EC-44 | The repository is public, but Pages is disabled or the correction mailbox is still pending. | Record the project URL as a target. Track hosting and contact verification separately with deadlines before deployment. Never use a Git author address as the public contact. | EV0-01 · O04–O05 |
+| EC-45 | A license covers benchmark questions or historical judgments, but the desired scores come from a separate publication. | Check the grant for the exact results and version. For example, the MT-Bench dataset license does not cover the live LMArena leaderboard. Exclude uses without a verified grant. | EV0-03 · Source and license comparison |
+| EC-46 | A publisher privately permits display or ranking but does not grant public Git storage. | Keep the affected data and correspondence out of Git. Record only the public-safe scope of permission and the resulting coverage gap. | EV0-03 · Rights table and proposed diff |
+| EC-47 | A release file gives only its publication date, or reports the best score across multiple prompt settings without identifying the winning configuration. | Mark the missing run date or configuration in the worksheet. Do not substitute the file date or infer the effort. Exclude the result until a dated, comparable run is verified. | EV0-02 · Source metadata review |
+| EC-48 | A large results file contains repeated releases, historical models or variants unavailable on the target routes. | Report source row counts separately from distinct qualifying models. Keep the task in the worksheet and explain any unconfirmed coverage or shortfall instead of promising three picks. | EV0-02 · Five-task worksheet |
+
 ## 2. Discovered during build
 
-No build-time cases have been recorded yet.
+**Phase 0 review · 2026-12-15 UTC (2026-12-16 local)** · Windows working tree based on `8147a2f`. The cases below came from comparing the project documents and inspecting the sources cited in the [launch worksheet](./launchCoverage.md#task-worksheet). A passing exclusion check can still leave a coverage gap open under [O03](./decisions.md#8-items-to-resolve).
+
+### DB-001 — The confirmed stack still offered two frameworks
+
+**P0.1 · Verified · EC-43**
+
+- **Reproduce:** Compare the stack in `context.md` §11 at `8147a2f` with the owner’s acceptance of D06 and D33.
+- **Expected:** The confirmed stack names the selected framework and hosting platform.
+- **Observed:** The context still offered Next.js or Astro, so a maintainer could start with the wrong framework.
+- **Cause and resolution:** The acceptance was recorded separately from the project summary. [Context §11](./context.md#11-decisions-confirmed-by-user) now matches the [decision log](./decisions.md). **EV0-10: Pass.**
+
+### DB-002 — The copied correction instructions lagged behind the specification
+
+**P0.1 · Verified · EC-32, EC-44**
+
+- **Reproduce:** Compare `CLAUDE.md` at `8147a2f` with the revised correction template in [conventions §7](./conventions.md#7-privacy-publication-rights-and-exports) and D30.
+- **Expected:** The project instructions and specifications describe the same short email and copyable fallback.
+- **Observed:** The older copy still requested public IDs and a canonical URL. Following it would restore fields the owner removed.
+- **Cause and resolution:** [CLAUDE.md](../CLAUDE.md) is a separate copy. Refreshing it from `docs/conventions.md` brought both files into agreement. **EV0-11: Pass.**
+
+### DB-003 — High and XHigh share a text suffix
+
+**P0.2 · Verified · EC-47, EC-48**
+
+- **Reproduce:** In the [LiveBench 1.0 release](https://livebench.ai/v1/table_2026_06_25.csv), compare model names ending in `-high` or `-high-effort` with `-xhigh` or `-xhigh-effort`.
+- **Expected:** Only exact High labels contribute to the Writing/Resume candidate count.
+- **Observed:** Of 71 rows, 10 had High labels and 15 had XHigh labels. Searching for `high` alone would mix effort settings.
+- **Cause and resolution:** The effort is embedded in the model name. The [Writing/Resume row](./launchCoverage.md#task-worksheet) specifies the complete suffixes and counts 10 source rows. **EV0-12: Pass.**
+
+### DB-004 — A coding score does not establish Max effort
+
+**P0.2 · Open · EC-11, EC-47**
+
+- **Reproduce:** Compare the [LiveBench 2.0 CSV](https://livebench.ai/data/20261106/table.csv) header with the [board methodology](https://livebench.ai/#/methodology).
+- **Expected:** Confirm the exact effort and equivalent coding tools before counting a route as compatible.
+- **Observed:** All 48 rows have a coding score, but the CSV has no effort field. The board’s highest supported setting varies by model. Treating every row as Max would overstate coverage.
+- **Cause and resolution:** The CSV omits configuration details. The [Coding row](./launchCoverage.md#task-worksheet) records the count before compatibility checks. O03 remains open for individual matches. **EV0-13: Pass** for withholding confirmation.
+
+### DB-005 — One benchmark archive contains different publishers and score columns
+
+**P0.2 · Verified · EC-01, EC-13, EC-45**
+
+- **Reproduce:** Inspect the [Epoch AI download](https://epoch.ai/benchmarks/use-this-data#downloads), its external files and the header of `gpqa_diamond.csv`.
+- **Expected:** Apply Epoch AI’s grant only to its own runs and use the specified mean.
+- **Observed:** The archive includes external results. The internal file offers both `mean_score` and `Best score (across scorers)`. Selecting by archive or headline score alone could misapply rights or inflate performance.
+- **Cause and resolution:** Packaging does not identify the rights holder or metric. The [Reasoning/Study row](./launchCoverage.md#task-worksheet) identifies the internal file and field; the [rights table](./launchCoverage.md#publication-rights-by-original-source) separates external terms. **EV0-14: Pass.**
+
+### DB-006 — A human-judgment dataset also contains automated judgments
+
+**P0.2 · Open · EC-47, EC-48**
+
+- **Reproduce:** Inspect the splits and fields of the [MT-Bench dataset card at `f7d2896`](https://huggingface.co/datasets/lmsys/mt_bench_human_judgments/blob/f7d2896d2cc5d80f8b55c2bbc722613555233c25/README.md).
+- **Expected:** Only human judgments can support the proposed Chat comparison, with dated, matching releases and configurations.
+- **Observed:** The dataset includes `human` and `gpt4_pair`. Pooling them would describe automated votes as human preferences. The card does not establish run dates or effort for the six historical models.
+- **Cause and resolution:** The dataset name alone does not identify the judge. The [Chat row](./launchCoverage.md#task-worksheet) selects `human` and leaves current coverage unconfirmed under O03. **EV0-15: Pass** for separating the splits.
+
+### DB-007 — A prompt comparison chart cannot supply an exact Vision result
+
+**P0.2 · Open · EC-45, EC-47**
+
+- **Reproduce:** Compare §3.1 and [Figure 5 of MMMU-Pro v3](https://arxiv.org/html/2409.02813v3#S3.F5) with the requested Vision-only Direct setting.
+- **Expected:** Require an exact, dated, reusable result for that setting.
+- **Observed:** The overall results select the higher of Direct and CoT. The chart compares prompts but does not provide a table of exact values. Reading a value off the plot would imply unsupported precision.
+- **Cause and resolution:** Neither the headline result nor the chart establishes the required score. Reuse rights also remain unverified. The [Vision row](./launchCoverage.md#task-worksheet) records zero usable results pending O03. **EV0-16: Pass** for exclusion.
+
+### DB-008 — Release dates obscured missing run dates
+
+**P0.2 · Verified · EC-47 · 2026-12-15 UTC · Windows working tree based on `8147a2f`**
+
+- **Reproduce:** Compare the LiveBench `paraphrase` and `coding` CSV headers with the dates in the [task worksheet](./launchCoverage.md#task-worksheet). Check the Vision prompt setting separately.
+- **Expected:** Each affected row distinguishes a missing run date from an unknown configuration. Neither counts toward confirmed coverage.
+- **Observed:** Both CSVs lacked run dates. The worksheet gave release dates and a general warning, but neither row identified the missing run date. A reviewer could mistake the release date for evidence of a dated run.
+- **Cause and resolution:** The warning was separate from the estimates. Both rows now label the release date and require individual run dates. Vision separately flags the unknown winning prompt. **EV0-08: Fail → Pass** on [retest](./evals.md#phase-0-acceptance-run).
+
+### Recording a new case
 
 For each observed issue, copy the template below and assign the next `DB-###` ID. Link the relevant `EC-##` case when an anticipated behavior fails. Keep resolved entries with their regression evidence so later sessions can verify the fix.
 

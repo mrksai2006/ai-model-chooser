@@ -105,7 +105,7 @@ advanced comparisons, native mobile app, paid features.
 - Timeline: build fast — target ~1 week for a small working MVP (then improve).
   This is a target only; phases may be split into smaller phases if needed (90-minute rule).
 - Launch data: manual curated top-25 models + OpenRouter/HF APIs (fast & safe); automatic updates later (phase 2).
-- Stack: Next.js or Astro + Tailwind + static JSON (all free)
+- Stack: Astro + TypeScript + Tailwind + static JSON on GitHub Pages (all free)
 
 ## 12. Success criteria
 - User clicks a use case -> sees top 3 free picks within 5 seconds.
