@@ -94,6 +94,17 @@ Use the case IDs in tests and review notes. The work-block references point to t
 | EC-47 | A release file gives only its publication date, or reports the best score across multiple prompt settings without identifying the winning configuration. | Mark the missing run date or configuration in the worksheet. Do not substitute the file date or infer the effort. Exclude the result until a dated, comparable run is verified. | EV0-02 · Source metadata review |
 | EC-48 | A large results file contains repeated releases, historical models or variants unavailable on the target routes. | Report source row counts separately from distinct qualifying models. Keep the task in the worksheet and explain any unconfirmed coverage or shortfall instead of promising three picks. | EV0-02 · Five-task worksheet |
 
+**Static site and test harness** · P1.1–P1.2 · [Phase 1 evaluations](./evals.md#phase-1--static-site-and-test-harness)
+
+| ID | Trigger | Expected behavior | Verify with |
+| --- | --- | --- | --- |
+| EC-49 | A local install hides an undeclared dependency, or `package.json` and the lockfile disagree. | On the pinned Node.js LTS, a clean `npm ci` must leave the lockfile unchanged. A mismatch must fail installation. Checks, unit tests, and the build must work without global project tools. | EV1-01 · Clean checkout and lockfile diff |
+| EC-50 | An import or asset path differs from the filename only in letter case and works on Windows. | Match the tracked filename exactly. Both pages must build and load their local assets on a case-sensitive filesystem. | EV1-01, EV1-03 · Case-sensitive build and preview |
+| EC-51 | An environment file, raw import, private note, or generated file was tracked before an ignore rule was added. | Check the Git index as well as ignore rules. Keep these files out of version control even when they are absent from `dist/`. Keep the npm lockfile tracked. | EV1-02 · Disposable markers, `git check-ignore` and `git ls-files` |
+| EC-52 | The base ends in `/`, a helper input starts with `/`, or the input is empty. | Join with exactly one separator. An empty input returns the site home. Preserve route trailing slashes and fragments. The Models canonical URL must contain the project prefix exactly once and use the public origin even in local preview. | EV1-03 · Vitest path cases and Playwright canonical link check |
+| EC-53 | A dev server already occupies the preview port, or `dist/` is missing or stale. | Build from the current checkout before starting Playwright. Fail the smoke run if the static preview cannot start; never accept a pass from an unrelated server. | EV1-03 · Occupied-port and missing-build checks |
+| EC-54 | A fallback page returns HTTP 200 for a missing stylesheet or SVG. | Verify that Tailwind styles take effect and local images decode on initial load and after a nested page reload. A successful HTTP status alone is insufficient. | EV1-03 · Playwright computed styles, image dimensions, and request log |
+
 ## 2. Discovered during build
 
 **Phase 0 review · 2026-12-15 UTC (2026-12-16 local)** · Windows working tree based on `8147a2f`. The cases below came from comparing the project documents and inspecting the sources cited in the [launch worksheet](./launchCoverage.md#task-worksheet). A passing exclusion check can still leave a coverage gap open under [O03](./decisions.md#8-items-to-resolve).
@@ -169,6 +180,62 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Expected:** Each affected row distinguishes a missing run date from an unknown configuration. Neither counts toward confirmed coverage.
 - **Observed:** Both CSVs lacked run dates. The worksheet gave release dates and a general warning, but neither row identified the missing run date. A reviewer could mistake the release date for evidence of a dated run.
 - **Cause and resolution:** The warning was separate from the estimates. Both rows now label the release date and require individual run dates. Vision separately flags the unknown winning prompt. **EV0-08: Fail → Pass** on [retest](./evals.md#phase-0-acceptance-run).
+
+**Phase 1 review · 2026-12-16** · Windows working tree based on `a20e599`, including the subsequent Vitest and Playwright checks. The [Phase 1 evaluations](./evals.md#phase-1--static-site-and-test-harness) give the regression criteria.
+
+### DB-009 — The default shell selected an unsupported Node.js version
+
+**P1.1 · Verified · EC-49 · EV1-12**
+
+- **Reproduce:** Compare `node --version` with `.nvmrc`, `package.json` and the locked Astro engine requirement.
+- **Expected:** The install, checks and build use the pinned LTS runtime.
+- **Observed:** The Windows shell selected Node.js 20.20.2. Astro 7.5.2 requires at least 22.23.4. The presence of `.nvmrc` did not switch the active executable.
+- **Cause and resolution:** The shell used its existing `PATH`. Selecting Node.js 24.24.0 for the process matched both project pins. The clean install, checks and static build succeeded with that runtime.
+
+### DB-010 — The latest TypeScript release exceeded the Astro checker's supported range
+
+**P1.1 · Verified · EC-49 · EV1-13**
+
+- **Reproduce:** Compare TypeScript 7.0.2, the latest release at setup, with the `typescript` peer range of `@astrojs/check` 0.9.12 in the lockfile.
+- **Expected:** The compiler used for `npm run check` satisfies the checker's declared peer dependency.
+- **Observed:** The checker accepts `^5.0.0` or `^6.0.0`. Selecting the latest release independently would have produced an incompatible pair.
+- **Cause and resolution:** The packages support different major versions. The scaffold locks TypeScript 6.0.3. `npm ls typescript` showed that version throughout the checker tree and `npm run check` reported zero errors.
+
+### DB-011 — A clean install still resolved an affected SVG dependency
+
+**P1.1 · Verified · EC-49 · EV1-14**
+
+- **Reproduce:** Inspect `npm ls css-what --all` and `npm audit --package-lock-only`. The original resolution used SVGO's `css-what` 7.x range, directly and through `css-select`.
+- **Expected:** Both dependency paths resolve to a patched parser and SVG processing still works.
+- **Observed:** The first audit reported four moderate findings in this chain. The suggested forced fix would have downgraded Astro to 5.15.9.
+- **Cause and resolution:** The [SVGO override](../package.json) resolves both paths to `css-what` 8.1.0. The revised lockfile audit reported zero findings, SVGO optimized `public/mark.svg`, and Astro built both pages.
+
+### DB-012 — A cached Chromium installation belonged to another Playwright version
+
+**P1.2 · Verified · EV1-15**
+
+- **Reproduce:** Compare the installed `playwright-core` browser manifest with the available Chromium headless shell revisions before launching the smoke test.
+- **Expected:** The browser used for preview checks matches the locked Playwright version.
+- **Observed:** The cache initially contained revision 1223. Playwright 1.66.0 requested revision 1259. The older directory alone did not establish browser readiness.
+- **Cause and resolution:** Browser binaries are installed separately from npm packages. The [documented install command](../README.md#local-setup) downloaded revision 1259, and the browser tests passed against the static preview.
+
+### DB-013 — Machine-wide Git settings influenced the disposable repository
+
+**P1.1 · Verified · EC-51 · EV1-16**
+
+- **Reproduce:** In an empty temporary repository without `.gitignore`, supply an external excludes file matching `.env.local`. Compare `git check-ignore -v --no-index -- .env.local` with and without `-c core.excludesFile=` before `check-ignore`.
+- **Expected:** The hygiene test proves that the project's own rules protect the markers.
+- **Observed:** The first Windows run emitted LF-to-CRLF warnings. A separate controlled check showed that external excludes alone could hide `.env.local` even with no repository rule. Clearing the setting exposed the missing rule.
+- **Cause and resolution:** A temporary repository inherits Git configuration. The [hygiene test](../tests/unit/repository-hygiene.test.ts) disables external excludes and line-ending conversion per command. Both checks passed with conflicting parent settings, including detection of the force-added note.
+
+### DB-014 — The original smoke test could miss a broken logo
+
+**P1.2 · Verified · EC-54 · EV1-10**
+
+- **Reproduce:** Compare the request checks at `a20e599` with the [Playwright fallback scenarios](../tests/e2e/navigation.spec.ts). Substitute HTML with status 200 for `mark.svg` and the stylesheet in separate runs.
+- **Expected:** The checks distinguish a decoded image and applied CSS from a successful HTTP response.
+- **Observed:** The original test accepted status 200 without checking image decoding. In the controlled logo substitution, navigation still displayed as flex but the image failed to decode. Replacing only CSS left the logo usable but removed the flex layout.
+- **Cause and resolution:** Status alone cannot establish that an asset rendered. EV1-10 now checks decoded image dimensions and computed layout. The normal preview and both negative controls passed.
 
 ### Recording a new case
 

@@ -2,12 +2,14 @@ import { expect, it, vi } from 'vitest';
 
 import { sitePath } from '../../src/build/site-path';
 
-it.each(['/project', '/project/'])('keeps routes and assets under base %s', (base) => {
+it.each(['/project', '/project/'])('EV1-08: preserves routes and fragments under %s', (base) => {
   vi.stubEnv('BASE_URL', base);
 
+  expect(sitePath('')).toBe('/project/');
+  expect(sitePath('/mark.svg')).toBe('/project/mark.svg');
+  expect(sitePath('models/#details')).toBe('/project/models/#details');
   expect(sitePath()).toBe('/project/');
   expect(sitePath('models/')).toBe('/project/models/');
-  expect(sitePath('/mark.svg')).toBe('/project/mark.svg');
   expect(sitePath('/models/#details')).toBe('/project/models/#details');
 });
 
