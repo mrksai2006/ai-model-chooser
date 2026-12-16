@@ -1,0 +1,57 @@
+---
+import { sitePath } from '../build/site-path';
+import { en } from '../i18n/en';
+import '../styles/global.css';
+
+const routes = {
+  home: { href: sitePath(), label: en.navigation.home },
+  models: { href: sitePath('models/'), label: en.navigation.models },
+};
+
+interface Props {
+  page: keyof typeof routes;
+}
+
+const { page } = Astro.props;
+const title = page === 'home' ? en.siteName : `${routes[page].label} | ${en.siteName}`;
+const mark = sitePath('mark.svg');
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={en[page].description} />
+    <link rel="canonical" href={new URL(routes[page].href, Astro.site)} />
+    <link rel="icon" type="image/svg+xml" href={mark} />
+  </head>
+  <body class="mx-auto flex min-h-svh max-w-6xl flex-col bg-paper px-5 text-ink sm:px-8">
+    <a href="#main" class="sr-only focus:not-sr-only focus:mt-4">{en.skipToContent}</a>
+    <header class="flex flex-wrap items-center justify-between gap-x-3 border-b border-line py-4">
+      <a href={routes.home.href} class="flex items-center gap-2 py-2 text-lg font-bold tracking-tight">
+        <img src={mark} width="36" height="36" alt="" />
+        {en.siteName}
+      </a>
+      <nav aria-label={en.navigation.label} class="flex gap-4 font-semibold sm:gap-9">
+        {
+          Object.entries(routes).map(([key, { href, label }]) => (
+            <a
+              href={href}
+              aria-current={page === key ? 'page' : undefined}
+              class="border-b-2 border-transparent py-2 text-muted hover:text-ink
+                aria-[current=page]:border-accent aria-[current=page]:text-accent"
+            >
+              {label}
+            </a>
+          ))
+        }
+      </nav>
+    </header>
+    <main id="main" class="grid flex-1 items-center py-12 sm:py-16">
+      <slot />
+    </main>
+    <footer class="border-t border-line py-6 text-sm text-muted">{en.footer}</footer>
+  </body>
+</html>

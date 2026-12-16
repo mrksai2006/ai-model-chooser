@@ -46,10 +46,12 @@ The first working milestone is the **task-to-recommendation journey on Day 4**. 
 
 **Depends on:** P0.1 stack decision. **Output:** Runnable project following [architecture §9](./architecture.md#9-proposed-repository-layout).
 
-- [ ] **P1.1 — Scaffold the project.** Initialize Git if needed, pin Node.js LTS, create the Astro static project, enable strict TypeScript and Tailwind, and commit the npm lockfile. Add the `src/`, `data/`, `scripts/`, and `tests/` structure. Ignore local secrets, raw imports, private review files, and generated builds.
-- [ ] **P1.2 — Make project-path delivery testable.** Configure `site` and `/ai-model-chooser` as the Pages base. Add one `BASE_URL` link helper, shared layout, English labels, local assets, and navigation. Set up Vitest and Playwright with a static preview and a smoke test for navigation, styles, and direct page loads under the base path.
+- [x] **P1.1 — Scaffold the project.** Initialize Git if needed, pin Node.js LTS, create the Astro static project, enable strict TypeScript and Tailwind, and commit the npm lockfile. Add the `src/`, `data/`, `scripts/`, and `tests/` structure. Ignore local secrets, raw imports, private review files, and generated builds.
+- [x] **P1.2 — Make project-path delivery testable.** Configure `site` and `/ai-model-chooser` as the Pages base. Add one `BASE_URL` link helper, shared layout, English labels, local assets, and navigation. Set up Vitest and Playwright with a static preview and a smoke test for navigation, styles, and direct page loads under the base path.
 
 **Exit check:** A clean `npm ci` followed by type checks, tests, and a static build succeeds without provider keys. Preview loads at `/ai-model-chooser/` with working links and no root-relative asset errors.
+
+**Verified 2026-12-16 (EV1-01–03):** On Node.js 24.24.0 LTS, a clean `npm ci` preserved the lockfile. `npm run check`, `npm run test:unit` (3 passed), `npm run build` (2 pages), and `npm run test:e2e` (1 passed) succeeded without provider keys. Git ignored all four disposable markers. Chromium loaded Home, Models, the stylesheet, and both SVGs under `/ai-model-chooser/` (HTTP 200 or 304), including a direct load and reload of `models/`. No Phase 1 blockers. Next: [review the static preview](../README.md#check-the-static-build).
 
 ### Phase 2 — Define catalog contracts and test data
 

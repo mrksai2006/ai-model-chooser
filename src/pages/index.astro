@@ -1,0 +1,19 @@
+---
+import { sitePath } from '../build/site-path';
+import PageIntro from '../components/PageIntro.astro';
+import { en } from '../i18n/en';
+import SiteLayout from '../layouts/SiteLayout.astro';
+---
+
+<SiteLayout page="home">
+  <div class="grid items-center gap-8 md:grid-cols-[1.2fr_1fr]">
+    <PageIntro {...en.home} href={sitePath('models/')} />
+    <img
+      class="mx-auto w-full max-w-xs md:max-w-md"
+      src={sitePath('chooser.svg')}
+      width="480"
+      height="400"
+      alt=""
+    />
+  </div>
+</SiteLayout>

@@ -1,0 +1,26 @@
+---
+interface Props {
+  heading: string;
+  description: string;
+  action: string;
+  href: string;
+}
+
+const { heading, description, action, href } = Astro.props;
+---
+
+<div class="max-w-xl">
+  <h1 class="text-5xl leading-[1.05] font-bold tracking-[-0.055em] text-balance sm:text-6xl lg:text-7xl">
+    {heading}
+  </h1>
+  <p class="mt-6 max-w-md text-lg leading-relaxed text-muted sm:text-xl">{description}</p>
+  <a
+    class="mt-8 inline-flex items-center gap-4 rounded-xl bg-accent px-6 py-3 font-semibold text-white hover:bg-ink"
+    href={href}
+  >
+    {action}
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path d="M3 10h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    </svg>
+  </a>
+</div>

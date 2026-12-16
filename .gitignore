@@ -1,0 +1,29 @@
+# Dependencies and generated output
+node_modules/
+.astro/
+dist/
+dist-*/
+coverage/
+playwright-report/
+test-results/
+*.log
+
+# Local credentials
+.env
+.env.*
+*.key
+*.pem
+secrets/
+
+# Unreviewed imports and private working files
+raw/
+raw-imports/
+data/imports/
+data/staging/
+data/review/
+private/
+.private/
+private-notes/
+private-review/
+*.private
+*.private.*
