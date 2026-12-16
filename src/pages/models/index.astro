@@ -1,10 +1,10 @@
 ---
-import { sitePath } from '../../build/site-path';
+import { ROUTES } from '../../build/routes';
 import PageIntro from '../../components/PageIntro.astro';
 import { en } from '../../i18n/en';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 ---
 
 <SiteLayout page="models">
-  <PageIntro {...en.models} href={sitePath()} />
+  <PageIntro {...en.models} href={ROUTES.home.href} />
 </SiteLayout>
