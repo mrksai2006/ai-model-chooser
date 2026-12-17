@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -718,6 +719,61 @@ describe('Phase 3 scenarios', () => {
     await expect(approveImport(p.baseline, result)).rejects.toThrow();
     expect(p.baseline).toStrictEqual(pilot().baseline);
   });
+
+  it('EV3-18: manual CSV/JSON imports and the build stay offline and exclude pending changes', async () => {
+    const p = pilot();
+    const marker = 'Pending EV3-18 unique marker';
+    p.sections.models[0]!.name = marker;
+    const sections = p.sections as unknown as Record<string, Record<string, unknown>[]>;
+    const csv = recordsToCsv(sections);
+    const json = JSON.stringify(p.sections);
+
+    const fromCsv = await proposeManualImport(p.baseline, csv, { fileName: 'pilot.csv' });
+    const fromJson = await proposeManualImport(p.baseline, json, { fileName: 'pilot.json' });
+    expect(fromCsv.status).toBe('pending_review');
+    expect(fromJson.status).toBe('pending_review');
+    expect(JSON.stringify(fromCsv)).toContain(marker);
+    expect(JSON.stringify(fromJson)).toContain(marker);
+    expect(fetch).not.toHaveBeenCalled();
+
+    const dir = await mkdtemp(path.join(process.cwd(), '.eval3-18-'));
+    try {
+      const outDir = path.join(dir, 'dist');
+      const blockNetworkPath = path.join(dir, 'block-network.mjs');
+      await writeFile(
+        blockNetworkPath,
+        "globalThis.fetch = async (...args) => { throw new Error(`Unexpected network request: ${String(args[0])}`); };\n",
+        'utf8',
+      );
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_OPTIONS: [
+          process.env.NODE_OPTIONS,
+          `--import=${pathToFileURL(blockNetworkPath).href}`,
+        ].filter(Boolean).join(' '),
+      };
+      delete env.OPENROUTER_API_KEY;
+      delete env.HF_TOKEN;
+      delete env.HUGGINGFACE_API_KEY;
+
+      const run = spawnSync(
+        process.execPath,
+        [path.resolve('node_modules/astro/bin/astro.mjs'), 'build', '--outDir', outDir],
+        { cwd: process.cwd(), env, encoding: 'utf8', timeout: 120000 },
+      );
+      expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
+
+      const entries = await readdir(outDir, { recursive: true, withFileTypes: true });
+      const files = entries.filter((entry) => entry.isFile());
+      const output = await Promise.all(
+        files.map((entry) => readFile(path.join(entry.parentPath, entry.name), 'utf8')),
+      );
+      expect(output.join('\n')).not.toContain(marker);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   it('EV3-12: honors Retry-After seconds and HTTP dates, bounded backoff, and retry budget', async () => {
     const p = pilot();
