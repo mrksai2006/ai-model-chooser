@@ -12,7 +12,12 @@
     "preview": "astro preview",
     "validate": "node scripts/validate.ts",
     "test:unit": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "import:manual": "node scripts/import/cli.ts manual",
+    "import:models": "node scripts/import/cli.ts models",
+    "import:benchmarks": "node scripts/import/cli.ts benchmarks",
+    "import:huggingface": "node scripts/import/cli.ts huggingface",
+    "import:coverage": "node scripts/import/cli.ts coverage"
   },
   "dependencies": {
     "astro": "^7.5.2",

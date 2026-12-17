@@ -119,6 +119,49 @@ Use the case IDs in tests and review notes. The work-block references point to t
 | EC-62 | A synthetic or fixture release enters production inputs or a production build. | Production validation rejects fixture-tagged records with the record ID. Fixtures stay under `tests/fixtures/` and never appear in production inputs or `dist/`. | EV2-04 · Production-validation fixture rejection |
 | EC-63 | A validation or import diagnostic echoes a secret, raw provider response, or private note. | Report the record ID and field path with a safe description, such as `listings[demo-free].offer.reviewBy: invalid UTC timestamp`. Keep values, raw responses, and private notes out of logs, and exit nonzero. | Fixture with a decoy secret in an invalid field |
 
+**Manual imports and review** · P3.1 · [Review workflow](./architecture.md#52-review-workflow) and [Phase 3 evaluations](./evals.md#phase-3--imports-and-launch-data)
+
+| ID | Trigger | Expected behavior | Verify with |
+| --- | --- | --- | --- |
+| EC-64 | A CSV contains quoted commas, doubled quotes or multiline terms. Another has duplicate headers, an unclosed quote or a row with too few columns. | Preserve valid field boundaries and text. Reject ambiguous input with a file and row or column diagnostic. Never shift a price or privacy value into a neighboring field. | Compare valid CSV with equivalent JSON; check malformed files separately. |
+| EC-65 | Two sources quote the same price per token and per million, or give the same observation time in UTC and with an explicit offset. A third omits the unit or timezone. | Normalize declared units exactly once and convert explicit offsets to UTC before comparing. Preserve provenance. Flag ambiguous values for review instead of guessing a unit, timezone or check date. | Compare `0.00000025` per token with `0.25` per million and `00:30+05:30` with `19:00Z` on the previous day. Remove each declaration in turn. |
+| EC-66 | A repeat import changes row order or repeats an identical listing. Two rows for the same provider, product and plan instead disagree on a price or free condition. | Produce the same proposed changes for equivalent input. Flag conflicting values with both sources for review; row order must never decide the winner. Keep distinct plans separate. | Reverse a batch containing duplicates, a conflicting pair and a second plan. Compare IDs, changes and conflicts. |
+| EC-67 | A previously verified alias now points to a different release, or a provider reuses an external product ID for a new version. | Preserve the old release ID and its evidence. Flag the changed mapping, require a dated check of the new target and keep the new release separate. Never transfer scores by alias or display name. | Import two dated mappings for the same external ID and inspect the proposed links. |
+| EC-68 | A plan's price jumps, its free quota shrinks without a status change, or a previously supported effort setting disappears. | Show the affected listing, old and proposed terms, source and dates. Flag the change for review even if the plan name is unchanged. Do not extend verification or copy the change to another provider. | Change each field separately in the two-provider pilot and inspect the diff and untouched listing. |
+| EC-69 | A reviewer corrects the catalog after a diff was prepared, or rejects a batch containing both valid and disputed changes. | Keep the reviewed catalog intact. Compare a stale proposal with the latest approved records and obtain review of the revised diff before promotion. A rejected batch changes no facts or check dates. | Edit a reviewed price between proposal and approval; separately reject the batch and compare before/after records. |
+
+**Optional source adapters** · P3.2 · [Source adapters](./architecture.md#51-source-adapters)
+
+| ID | Trigger | Expected behavior | Verify with |
+| --- | --- | --- | --- |
+| EC-70 | A provider returns HTTP 200 with an empty list, a renamed required field, or a later page missing after earlier pages succeeded. | Report the missing or incomplete data. Never treat absence alone as withdrawal, clear reviewed fields or refresh check dates. Require direct evidence for a removal. | Replay empty, changed-schema and interrupted responses; compare the proposed removals and reviewed records. |
+| EC-71 | A 429 response gives `Retry-After` as seconds, an HTTP date, malformed text or a delay beyond the retry budget. | Honor valid delays without retrying early. Use bounded backoff for unusable values. Stop or defer when the delay exceeds the budget; repeated 429s must terminate. | Use a fixed clock and recorded responses to check request times, attempt counts and the final stop. |
+| EC-72 | The optional OpenRouter Benchmarks key is absent or rejected while public model metadata is available. | Skip the keyed request when the key is absent. Stop that adapter on 401/403. Keep public metadata and manual imports usable independently, and never send the key to Hugging Face or include it in diagnostics. | Inspect mock requests and captured logs with no key and a synthetic rejected key. |
+| EC-73 | One benchmark response mixes permitted results, results with unknown or restricted publishers, and scores missing a run date or variant. | Check each result against its original publisher and evidence. Propose only permitted, dated, identified results with direct attribution. Report exclusion reasons without copying restricted scores into the public diff. | Replay a mixed response including an unapproved Artificial Analysis row and inspect the proposed records and omissions. |
+| EC-74 | A public Hugging Face model card lists a license that conflicts with the release's license file, or links to inaccessible weights. | Flag the discrepancy or missing access. Require the exact release's license and usable weights before confirming self-host availability. Do not infer commercial rights from repository visibility. | Compare synthetic card metadata with matching, conflicting and gated release files. |
+| EC-75 | OpenRouter advertises image support or a large context window for a model, but the actual provider plan is text-only or has a lower cap. | Keep capabilities and limits specific to the verified listing. Distinguish image input with text output from image generation. Record unverified routes as coverage gaps. | Compare model metadata with two plan descriptions and an image-output-only control. |
+
+**Import validation, approval, and build boundaries** · P3.1–P3.2 · [Review workflow](./architecture.md#52-review-workflow) and [Phase 3 evaluations](./evals.md#phase-3--imports-and-launch-data)
+
+| ID | Trigger | Expected behavior | Verify with |
+| --- | --- | --- | --- |
+| EC-76 | A manual JSON batch is malformed or has an unknown or non-array section, a non-object record, an unknown `--section` value, or an invalid mapping file. | Reject the entire batch with the file and JSON path or option diagnostic. Never infer a missing section, coerce malformed mappings, or propose records from a partially parsed file. | Malformed JSON, section, mapping and CLI option fixtures |
+| EC-77 | One manual record declares both a token price and a per-million price that disagree after normalization, or gives different `sourceId` values on the listing and its offer. | Normalize each declaration once, then compare them. Flag the conflict for review and reject the batch rather than silently letting one declaration overwrite the other or mixing sources. | Disagreeing dual-unit price and mismatched source fixtures |
+| EC-78 | A manual batch mixes permitted records with a broken reference, a score without supporting evidence, or a record whose source forbids public storage or ranking. | Run the shared catalog validation and rights checks before proposing any change. Block the batch with the record ID and field path, and keep disputed or restricted values out of the public diff and diagnostics. Approval alone must not promote invalid records. | Mixed manual batch fixtures with a decoy restricted value; compare with Phase 2 validation |
+| EC-79 | Writing an approved catalog fails or is interrupted, or the target file is not writable. | Leave the previous approved catalog intact and valid. Validate before replacing it and write atomically so no truncated or partially promoted catalog remains. | Simulated failed write or rename; compare catalog before and after |
+| EC-80 | A site build runs while a proposal awaits review, after a failed or rejected import, or with provider credentials and network access absent. | Build only from approved inputs. Run no importer, make zero provider requests, exclude pending or rejected changes from `dist/`, and never refresh check dates. | Build with a staged proposal and blocked provider access; inspect `dist/` and approved inputs |
+| EC-81 | A batch coverage report is produced when a task has no approved recipe, has more than one recipe version, a model has several qualifying routes, or a listing lacks evidence for its supported variant or is expired at `asOf`. | Produce each task and access row once, using one approved recipe version per task and never mixing versions. Count each distinct supported release once across its routes, list the actual missing evidence or exclusion, and leave unfilled slots empty instead of hiding the shortfall. | Coverage fixtures for missing recipe, multiple recipe versions, multi-route models, missing variants and expired offers |
+
+**Source adapter boundaries** · P3.2 · [Source adapters](./architecture.md#51-source-adapters)
+
+| ID | Trigger | Expected behavior | Verify with |
+| --- | --- | --- | --- |
+| EC-82 | One OpenRouter model entry matches several reviewed listings or plans without a unique provider or plan selector, or repeated entries in one response disagree on the same listing. | Do not copy model-level metadata to every plan or pick one arbitrarily. Narrow to a listing only when the response identifies it uniquely; otherwise exclude it with an ambiguity or conflict reason and keep reviewed listing fields unchanged. | Two-listing scope fixture with and without a matching plan selector; conflicting duplicate entries |
+| EC-83 | A paginated response supplies a next link on another origin, over plain HTTP, or repeats an earlier page. | Follow only HTTPS links on the approved API origin, detect repeated links, and enforce the page bound. Stop with an incomplete-data diagnostic, make no request to the unexpected origin, and preserve approved records and dates. | Recorded off-origin, non-HTTPS and cyclic pagination responses with a request log |
+| EC-84 | A benchmark response includes a row with a missing or non-numeric value, an out-of-range value, a conflicting protocol or unit, an unrecognised source type, or a missing or non-HTTPS citation. | Exclude only the affected row with a structured reason and still propose any permitted valid rows. Never coerce a mismatched unit, guess the source type, or publish an invalid score. | Mixed benchmark response with one valid control and each invalid row |
+| EC-85 | A benchmark import supplies a score or evidence ID already used by another model, benchmark, or evaluation version, or two rows in one response share an ID with conflicting values or metadata. | Treat the ID as a conflict, propose neither value, and keep the approved record intact. Never overwrite a score or citation by ID alone; require a reviewed correction with matching identity and evidence. | Reused existing score and evidence IDs for a different release; conflicting duplicate-ID rows |
+| EC-86 | Hugging Face returns metadata for a renamed or different repository than requested, mappings point one repository at several releases, or the model card omits a license or lists conflicting license fields or tags. | Verify that the returned repository matches the requested, uniquely mapped release and require one unambiguous license matching the reviewed release before clearing self-host evidence. Otherwise skip or flag the release with the missing or conflicting field and infer no commercial rights. | Recorded renamed-repository, ambiguous-mapping, missing-license and conflicting-license responses |
+
 ## 2. Discovered during build
 
 **Phase 0 review · 2026-12-15 UTC (2026-12-16 local)** · Windows working tree based on `8147a2f`. The cases below came from comparing the project documents and inspecting the sources cited in the [launch worksheet](./launchCoverage.md#task-worksheet). A passing exclusion check can still leave a coverage gap open under [O03](./decisions.md#8-items-to-resolve).
@@ -306,6 +349,62 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Expected:** Reject the listing at `evidenceIds` and identify the unsupported claim.
 - **Observed:** All three listings passed. Removing all citations in the earlier tests had hidden the gap.
 - **Cause and resolution:** The validator checked references but not field coverage. It now checks the combined fields of the listing's own citations. Each omission failed and each intact control passed. **EV2-09: Fail → Pass.**
+
+**Phase 3 review · 2026-12-17 UTC** · Windows working tree, Node.js 24.24.0. The cases below were found while exercising the Phase 3 import and review flow against synthetic provider responses. No production catalog was generated and real launch facts remain pending O03.
+
+### DB-021 — Unknown sections and malformed mappings looked like clean imports
+
+**P3.1 · Verified · EC-76 · [EV3-20](./evals.md#phase-3--imports-and-launch-data)**
+
+- **Reproduce:** Run manual imports with an unknown `--section` value, then a batch containing a mapping entry whose `externalId` or `modelId` is not a string.
+- **Expected:** Reject the whole batch with the option or JSON path, propose zero records, and leave the approved catalog unchanged.
+- **Observed:** An unknown `--section` returned `unchanged`, and a malformed mapping entry returned `pending_review`. A mistyped option could look like a successful no-op, while an unusable mapping was treated as valid input.
+- **Cause and resolution:** [Manual input parsing](../scripts/import/manual-input.ts) now validates `--section` against the allowed sections and checks every mapping entry, including alias forms. [The CLI](../scripts/import/cli.ts) rejects unknown section values and malformed mapping files before an adapter runs. **EV3-20: Fail → Pass.**
+
+### DB-022 — Pagination followed untrusted links and accepted partial pages
+
+**P3.2 · Verified · EC-83 · [EV3-25](./evals.md#phase-3--imports-and-launch-data)**
+
+- **Reproduce:** Return paginated OpenRouter Models with `next` on another origin or over plain HTTP; separately return a cycle or exceed the page bound.
+- **Expected:** Follow only same-origin HTTPS pagination, track visited links, stop at the page bound with an incomplete-data diagnostic, make no request to the unexpected origin, and leave approved records and dates unchanged.
+- **Observed:** The adapter followed off-origin and plain-HTTP links and returned `pending_review`, so the request log contained an unapproved origin. Partial paginated results could be proposed as though the response were complete.
+- **Cause and resolution:** [The OpenRouter adapter](../scripts/import/openrouter.ts) now checks the scheme and approved origin before each request, tracks visited links and the page bound, and fails with an incomplete-data diagnostic instead of proposing partial rows. **EV3-25: Fail → Pass.**
+
+### DB-023 — Reused benchmark IDs overwrote approved facts
+
+**P3.2 · Verified · EC-85 · [EV3-27](./evals.md#phase-3--imports-and-launch-data)**
+
+- **Reproduce:** Import an OpenRouter Benchmarks response reusing an approved score ID for a different model, benchmark or evaluation version; separately reuse an evidence ID and include same-ID rows with conflicting values or metadata.
+- **Expected:** Treat each reuse as an identity conflict, propose neither value, keep the approved score, evidence and citations intact, and report the conflict for review.
+- **Observed:** Score and evidence updates keyed only by ID overwrote existing approved records. Same-ID duplicate rows could also select a value by row order.
+- **Cause and resolution:** Candidate merging compared IDs without checking the owning model, benchmark or evaluation identity, and applied updates by ID. [The OpenRouter adapter](../scripts/import/openrouter.ts) now detects collisions against approved records and within one response, excludes conflicted IDs and reports them. **EV3-27: Fail → Pass.**
+
+### DB-024 — Hugging Face mismatches still produced normal proposals
+
+**P3.2 · Verified · EC-86 · [EV3-28](./evals.md#phase-3--imports-and-launch-data)**
+
+- **Reproduce:** Return Hugging Face metadata for a renamed or different repository, map one repository to two releases, omit the card license, or provide conflicting license fields or tags.
+- **Expected:** Verify exact repository identity and one unambiguous matching license before clearing self-host evidence. Skip or flag each mismatch, and infer no commercial rights.
+- **Observed:** A renamed repository, an ambiguous mapping, and conflicting license fields or tags each produced a `pending_review` proposal instead of an identity or license conflict, which could clear self-host checks or attach metadata to the wrong release.
+- **Cause and resolution:** [The Hugging Face adapter](../scripts/import/huggingface.ts) accepted the response repository ID without comparing it with the request, chose among multiple mappings and did not treat contradictory license declarations as a conflict. It now requires the exact normalized repository identity, rejects ambiguous mappings, and aggregates license declarations to flag conflicts or omissions before changing self-host evidence. **EV3-28: Fail → Pass.**
+
+### DB-025 — Mapping aliases were validated but discarded
+
+**P3.1 · Verified · EC-76 · [EV3-29](./evals.md#phase-3--imports-and-launch-data)**
+
+- **Reproduce:** Supply a valid mapping entry using accepted aliases such as `{"external_id":"vendor/alias","model_id":"model-a"}` through manual import. In a second run, put one malformed entry in a `--mappings` file.
+- **Expected:** Normalize supplied mappings once, apply the resulting entries during identity resolution, and reject a malformed mapping file before manual or Hugging Face import with the mapping file path and entry location.
+- **Observed:** Supplied mappings were validated but the normalized entries were discarded, so alias-shaped mappings never reached identity resolution. The CLI checked only the file's outer array or wrapper, so malformed entries were not rejected early and diagnostics could name the batch input instead of the mapping file.
+- **Cause and resolution:** `parseManualInput` now merges normalized supplied mappings into its parsed result before `proposeManualImport` resolves identities. CLI `readMappings` delegates to `parseIdentityMappings` with the mapping file path, so invalid entries fail before adapter dispatch. A manual alias check returned normalized `externalId` and `modelId` fields; **EV3-29** records the scenario.
+
+### DB-026 — A later duplicate entry undid an OpenRouter metadata conflict
+
+**P3.2 · Verified · EC-82 · [EV3-30](./evals.md#phase-3--imports-and-launch-data)**
+
+- **Reproduce:** Return three duplicate OpenRouter Models entries for one uniquely matched listing: A and B with conflicting metadata, followed by A again. Make A a material price increase so that a first-pass update would add a `price_jump` flag.
+- **Expected:** Once a listing has conflicting duplicate entries, exclude it for the whole response regardless of later entries, propose no fields, and leave no stale flag from the discarded first entry.
+- **Observed:** B conflicted with and deleted A's pending update, but the repeated A was treated as a fresh update and reinstated the change. The flag attached to the first A was not removed, so a conflicted listing could still carry a stale price-change warning depending on duplicate order.
+- **Cause and resolution:** The adapter relied only on whether an update currently existed and cleaned up the update on conflict without all per-listing flag state. It now records conflicted listing IDs for the whole response, skips later entries and removes listing flags on conflict. A manual A/B/A check returned `unchanged` with an `identity_conflict`, zero changes and no listing flags; **EV3-30** records the scenario.
 
 ### Recording a new case
 
