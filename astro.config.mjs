@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 
+import { formatCatalogIssue } from './src/build/load-catalog.ts';
 import { loadProductionCatalog } from './src/build/production-catalog.ts';
 
 function catalogValidation() {
@@ -11,11 +12,7 @@ function catalogValidation() {
         const result = loadProductionCatalog();
         if (result.status !== 'invalid') return;
 
-        const diagnostics = result.issues.map((issue) =>
-          issue.recordId === 'file'
-            ? `- ${issue.path}: ${issue.message}`
-            : `- [${issue.recordId}] ${issue.path}: ${issue.message}`,
-        );
+        const diagnostics = result.issues.map(formatCatalogIssue);
         throw new Error(
           `Catalog validation failed for ${result.filePath}:\n${diagnostics.join('\n')}`,
         );

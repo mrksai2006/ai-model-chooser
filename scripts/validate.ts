@@ -1,6 +1,5 @@
-import { loadCatalogFile } from '../src/build/load-catalog.ts';
-
-const DEFAULT_CATALOG_PATH = 'data/catalog.json';
+import { formatCatalogIssue, loadCatalogFile } from '../src/build/load-catalog.ts';
+import { PRODUCTION_CATALOG_PATH } from '../src/build/production-catalog.ts';
 
 const USAGE = [
   'Usage: npm run validate -- [--allow-fixtures] [catalog.json]',
@@ -35,7 +34,7 @@ function parseArgs(argv: readonly string[]): CliOptions | 'help' {
     filePath = arg;
   }
 
-  return { filePath: filePath ?? DEFAULT_CATALOG_PATH, allowFixtures };
+  return { filePath: filePath ?? PRODUCTION_CATALOG_PATH, allowFixtures };
 }
 
 function main(argv: readonly string[]): number {
@@ -72,11 +71,7 @@ function main(argv: readonly string[]): number {
 
   console.error(`Validation failed for ${result.filePath}:`);
   for (const issue of result.issues) {
-    if (issue.recordId === 'file') {
-      console.error(`  - ${issue.path}: ${issue.message}`);
-    } else {
-      console.error(`  - [${issue.recordId}] ${issue.path}: ${issue.message}`);
-    }
+    console.error(`  ${formatCatalogIssue(issue)}`);
   }
   return 1;
 }

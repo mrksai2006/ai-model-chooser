@@ -1,4 +1,4 @@
-const CANONICAL_DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
+export const CANONICAL_DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
 
 /**
  * Convert a documented per-token decimal price to a per-million decimal price.

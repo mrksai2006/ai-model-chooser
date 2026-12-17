@@ -13,6 +13,11 @@ export type CatalogFileResult =
   | { ok: true; filePath: string; data: Catalog }
   | { ok: false; filePath: string; issues: ValidationIssue[]; missing?: true };
 
+export function formatCatalogIssue(issue: ValidationIssue): string {
+  const prefix = issue.recordId === 'file' ? '' : `[${issue.recordId}] `;
+  return `- ${prefix}${issue.path}: ${issue.message}`;
+}
+
 function fileIssue(filePath: string, message: string): ValidationIssue {
   return { recordId: 'file', path: filePath, message };
 }
