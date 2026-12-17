@@ -10,11 +10,13 @@
     "check": "astro check",
     "build": "astro build",
     "preview": "astro preview",
+    "validate": "node scripts/validate.ts",
     "test:unit": "vitest run",
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "astro": "^7.5.2"
+    "astro": "^7.5.2",
+    "zod": "^4.6.7"
   },
   "overrides": {
     "svgo": {

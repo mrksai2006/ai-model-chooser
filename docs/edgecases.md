@@ -105,6 +105,20 @@ Use the case IDs in tests and review notes. The work-block references point to t
 | EC-53 | A dev server already occupies the preview port, or `dist/` is missing or stale. | Build from the current checkout before starting Playwright. Fail the smoke run if the static preview cannot start; never accept a pass from an unrelated server. | EV1-03 · Occupied-port and missing-build checks |
 | EC-54 | A fallback page returns HTTP 200 for a missing stylesheet or SVG. | Verify that Tailwind styles take effect and local images decode on initial load and after a nested page reload. A successful HTTP status alone is insufficient. | EV1-03 · Playwright computed styles, image dimensions, and request log |
 
+**Catalog contracts and validation** · P2.1–P2.2 · [Architecture §4](./architecture.md#4-catalog-and-evidence-contracts) and [Phase 2 evaluations](./evals.md#phase-2--catalog-contracts-and-fixtures)
+
+| ID | Trigger | Expected behavior | Verify with |
+| --- | --- | --- | --- |
+| EC-55 | A catalog file is missing, empty, truncated, or not valid JSON. | Fail with the file path and the parse location or a missing-file diagnostic, never a bare stack trace. Exit nonzero and do not continue with a partial catalog. | Malformed-file fixtures |
+| EC-56 | A record declares an unsupported or missing `schemaVersion`, uses an unrecognized lifecycle, access-method, billing, or training-policy value, or carries fields from another version. | Reject it with the record ID, field path, and the supported version or allowed values. Never partially parse it, apply a permissive default, or silently drop unknown fields. | Invalid schema and enum fixtures |
+| EC-57 | A score names a variant or effort setting the benchmark does not define, or a listing claims a supported configuration the model does not declare. | Reject the record with its ID and field path. Never infer an effort setting, map an unknown variant to a default, or widen a listing's supported configurations. | EV2-03 · Invalid variant fixtures |
+| EC-58 | A score, price, free condition, or privacy claim has no evidence, or its evidence lacks a direct URL or observation date. | Fail validation with the record ID and field path. `Release.asOf`, the build date, or a publication date never substitutes for a missing check or evaluation date. | EV2-03 · Invalid evidence fixtures |
+| EC-59 | A price arrives as a JSON number, locale-formatted text, a negative value, or without its currency; a local setup has no quoted price; a paid cloud route omits its billing terms. | Require canonical decimal strings with a supported currency and unit. Reject coercible, negative, or ambiguous values. Accept a local setup without inventing a price, and reject or exclude a paid route without dated billing terms. Keep unknown numbers `null` and display `—`. | EV2-02, EV2-03 · Price and offer fixtures |
+| EC-60 | A timestamp omits its timezone, names a date that does not exist, or depends on the machine's local timezone. | Parse and store UTC instants. Reject impossible or ambiguous values with the record ID and field path, and produce identical validation results under any machine timezone. | Fixed-clock timezone and calendar fixtures |
+| EC-61 | The import path accepts a catalog that the build path rejects, or the reverse, because validation is duplicated or configured differently. | Run one shared schema and reference validator in both paths. The same fixture produces the same verdict and diagnostic in each. Production builds must not depend on import tooling. | Import and build validation parity test |
+| EC-62 | A synthetic or fixture release enters production inputs or a production build. | Production validation rejects fixture-tagged records with the record ID. Fixtures stay under `tests/fixtures/` and never appear in production inputs or `dist/`. | EV2-04 · Production-validation fixture rejection |
+| EC-63 | A validation or import diagnostic echoes a secret, raw provider response, or private note. | Report the record ID and field path with a safe description, such as `listings[demo-free].offer.reviewBy: invalid UTC timestamp`. Keep values, raw responses, and private notes out of logs, and exit nonzero. | Fixture with a decoy secret in an invalid field |
+
 ## 2. Discovered during build
 
 **Phase 0 review · 2026-12-15 UTC (2026-12-16 local)** · Windows working tree based on `8147a2f`. The cases below came from comparing the project documents and inspecting the sources cited in the [launch worksheet](./launchCoverage.md#task-worksheet). A passing exclusion check can still leave a coverage gap open under [O03](./decisions.md#8-items-to-resolve).
@@ -236,6 +250,62 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Expected:** The checks distinguish a decoded image and applied CSS from a successful HTTP response.
 - **Observed:** The original test accepted status 200 without checking image decoding. In the controlled logo substitution, navigation still displayed as flex but the image failed to decode. Replacing only CSS left the logo usable but removed the flex layout.
 - **Cause and resolution:** Status alone cannot establish that an asset rendered. EV1-10 now checks decoded image dimensions and computed layout. The normal preview and both negative controls passed.
+
+**Phase 2 review · 2026-12-17 UTC** · Windows working tree based on `af5b8ff`, Node.js 24.24.0. Each check started with the [synthetic catalog](../tests/fixtures/phase-2/catalog.ts) at `2026-01-05T12:00:00.000Z`. The [regression run](./evals.md#phase-2-regression-run) compares the domain validator, production loader and CLI.
+
+### DB-015 — A score cites evidence for model identity
+
+**P2.2 · Verified · EC-58 · [EV2-17](./evals.md#phase-2-retest)**
+
+- **Reproduce:** Replace `score-a-coding`'s only citation, `evidence-score-a`, with `evidence-model-a`. Both IDs resolve to dated, linked evidence, but the replacement covers only `name` and `release`.
+- **Expected:** Reject the unsupported score at `scores[score-a-coding].evidenceIds`. Restoring the citation for `value` must pass.
+- **Observed:** Validation succeeded and the CLI exited 0. A reviewer following the citation could verify the model identity but not the score.
+- **Cause and resolution:** The [validator](../src/domain/catalog.ts) checked only the ID. It now requires `value` among the cited fields. Restoring the score citation passed both alone and alongside the identity citation. **EV2-17: Fail → Pass.**
+
+### DB-016 — A score borrows a variant from another benchmark
+
+**P2.2 · Verified · EC-57 · [EV2-18](./evals.md#phase-2-retest)**
+
+- **Reproduce:** Keep `benchmark-coding` limited to `standard`. Add `benchmark-b` with a distinct evaluation `eval-b` and only `ultra`. Let the model and the shared 50/50 recipe support both variants. Change only `score-a-coding.variant` from `standard` to `ultra` while retaining `benchmarkId: benchmark-coding`.
+- **Expected:** Reject `scores[score-a-coding].variant`. The recipe cannot authorize a configuration absent from the score's own benchmark.
+- **Observed:** Both variants passed and the CLI exited 0 in both runs. The catalog could attribute a result to a configuration the benchmark never defined.
+- **Cause and resolution:** The score check pooled variants from matching recipes. It now checks the score's own benchmark before checking recipe compatibility. Only `standard` passed for `benchmark-coding`. **EV2-18: Fail → Pass.**
+
+### DB-017 — Variant errors echo the rejected value
+
+**P2.2 · Verified · EC-63 · [EV2-19](./evals.md#phase-2-retest)**
+
+- **Reproduce:** Use a harmless, unique marker as the sole variant of `listing-a1`. In a fresh fixture, append the marker to `recipe-coding.variants`. Capture validation issues and both CLI output streams separately.
+- **Expected:** Reject both inputs with a safe reason, record ID and field path. Omit the marker from diagnostics and logs.
+- **Observed:** Each CLI run exited 1 as intended, but both the issue message and stderr included the marker. A private value in either field would reach logs.
+- **Cause and resolution:** Both checks interpolated the rejected value. They now describe the rule without quoting the input. The marker was absent from issues, stdout and stderr. **EV2-19: Fail → Pass.**
+
+### DB-018 — Empty files and invalid JSON roots lacked locations
+
+**P2.2 · Verified · EC-55 · [EV2-06](./evals.md#phase-2-retest)**
+
+- **Reproduce:** Run the CLI with an empty file, then an array starting on line 2 after two spaces.
+- **Expected:** Exit nonzero and identify the file and location.
+- **Observed:** Both exited 1 but lacked line and column numbers. The original checks asserted only the path and reason.
+- **Cause and resolution:** Only JSON syntax errors carried locations. The [loader](../src/build/load-catalog.ts) now locates empty input and invalid roots. The CLI reported 1:1 and 2:3 respectively. **EV2-06: Fail → Pass.**
+
+### DB-019 — Schema errors omitted the supported version
+
+**P2.1–P2.2 · Verified · EC-56 · [EV2-07](./evals.md#phase-2-retest)**
+
+- **Reproduce:** Delete `release.schemaVersion` and, separately, add `legacyField` to `model-a`.
+- **Expected:** Both diagnostics identify the record, field and supported schema version.
+- **Observed:** The validator rejected both records but reported only a missing string or unknown key.
+- **Cause and resolution:** The version check ran only on strings, and unknown keys used generic messages. A literal version check and per-field diagnostics now name `1.0.0`. **EV2-07: Fail → Pass.**
+
+### DB-020 — Other citations hid a missing listing claim
+
+**P2.2 · Verified · EC-58 · [EV2-09](./evals.md#phase-2-retest)**
+
+- **Reproduce:** Keep a listing's dated citation and `limits` field. Remove only `price`, `trainingPolicy` or `freeSubtype` from the appropriate control, one at a time.
+- **Expected:** Reject the listing at `evidenceIds` and identify the unsupported claim.
+- **Observed:** All three listings passed. Removing all citations in the earlier tests had hidden the gap.
+- **Cause and resolution:** The validator checked references but not field coverage. It now checks the combined fields of the listing's own citations. Each omission failed and each intact control passed. **EV2-09: Fail → Pass.**
 
 ### Recording a new case
 

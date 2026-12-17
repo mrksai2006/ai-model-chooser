@@ -126,14 +126,14 @@ One `modelId` identifies one concrete model release. A new provider, free tier, 
 | Record | Required information and constraints |
 | --- | --- |
 | `Release` | `schemaVersion`, `releaseId`, `asOf` in UTC, `methodologyVersion`, and the approved task-recipe versions. `asOf` fixes the build's evaluation time. |
-| `Model` | Stable `id`, unique `slug`, name, developer, exact release, identity status, task tags, lifecycle, optional `retiresAt`, capabilities, and evidence references. Open models also need weights URL, license name/URL, license category, and self-host difficulty. |
+| `Model` | Stable `id`, unique `slug`, name, developer, exact release, identity status, task tags, lifecycle, optional `retiresAt`, capabilities, supported variants, and evidence references. Open models also need weights URL, license name/URL, license category, and self-host difficulty. |
 | `Provider` | Stable `id`, display name, official URL, and free-provider tag where relevant. The developer and the provider can differ. |
 | `Listing` | Stable `id`, `modelId`, `providerId`, external product ID, plan, access method (web chat / coding tool / API / local), Cloud / Self-host, billing type, status, supported variants, effective capabilities, context tokens, main limit, signup requirement, training policy, use URL or setup steps, and evidence. |
 | `Offer` within listing | Free subtype or paid billing terms, `verifiedAt`, `reviewBy`, optional `expiresAt`, and source. For token pricing store `currency`, `inputPerMillion`, `outputPerMillion`, and `priceCheckedAt`. A local setup may have no quoted price. |
-| `Benchmark` | Stable ID, evaluation name and version, protocol, metric, unit, direction, allowed range, and underlying evaluation IDs for detecting overlaps. |
+| `Benchmark` | Stable ID, evaluation name and version, protocol, metric, unit, direction, allowed range, declared variants, and underlying evaluation IDs for detecting overlaps. |
 | `Score` | `modelId`, benchmark ID, raw value, variant/effort, evaluation or publication date, independent / self-reported, original run ID if available, and evidence with the direct source link. |
 | `Source` | Original publisher, canonical URL, terms URL, attribution text, date reviewed, and explicit permissions for public storage, display, ranking, history, and export. Track an intermediary separately. |
-| `Evidence` | Stable ID, source ID, direct URL, field or fields supported, observation/check date, and optional scope or qualification. Price and privacy claims may need different sources. |
+| `Evidence` | Stable ID, source ID, direct URL, field or fields supported, observation/check date, and optional scope or qualification. A score's citations must cover `value`. A listing's citations must together cover `price` for paid or subscription terms, `freeSubtype` for free conditions, and `trainingPolicy` when known. Price and privacy claims may use different sources. |
 | `TaskRecipe` | Task ID, version, required capability checks, evaluation IDs, compatible protocols and variants, evidence-selection rule, weights, and plain-language explanation of the proxy. |
 
 ### 4.3 Invariants

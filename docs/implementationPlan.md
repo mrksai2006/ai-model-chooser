@@ -57,10 +57,12 @@ The first working milestone is the **task-to-recommendation journey on Day 4**. 
 
 **Depends on:** Phase 1. **Output:** `src/domain/`, `scripts/validate.ts`, and isolated `tests/fixtures/` implementing [architecture §4](./architecture.md#4-catalog-and-evidence-contracts).
 
-- [ ] **P2.1 — Define typed records.** Use Zod schemas for release, model, provider, listing and offer, benchmark, score, source, evidence, and task recipe. Separate canonical releases from provider plans. Represent price components as decimal strings, unknown numbers as `null`, and unknown training policy explicitly. Keep domain functions independent of files, network, browser, and Astro.
-- [ ] **P2.2 — Validate the entire catalog.** Share validation between imports and builds. Reject duplicate IDs/slugs, broken references, impossible dates, unsafe links, unsupported units, incompatible variants, missing evidence, and disallowed public storage. Add synthetic valid and invalid catalogs with fixed UTC times. Keep test records out of production inputs and make production validation reject fixture releases.
+- [x] **P2.1 — Define typed records.** Use Zod schemas for release, model, provider, listing and offer, benchmark, score, source, evidence, and task recipe. Separate canonical releases from provider plans. Represent price components as decimal strings, unknown numbers as `null`, and unknown training policy explicitly. Keep domain functions independent of files, network, browser, and Astro.
+- [x] **P2.2 — Validate the entire catalog.** Share validation between imports and builds. Reject duplicate IDs/slugs, broken references, impossible dates, unsafe links, unsupported units, incompatible variants, missing evidence, and disallowed public storage. Add synthetic valid and invalid catalogs with fixed UTC times. Keep test records out of production inputs and make production validation reject fixture releases.
 
 **Exit check:** A valid multi-provider fixture loads. Each invalid fixture fails with a record ID and actionable error. A documented zero survives validation while a missing value renders as `—`. An upstream publisher restriction still applies to an intermediary's records.
+
+**[Verified 2026-12-17 (EV2-01–EV2-19)](./evals.md#phase-2-retest):** All 19 scenarios passed after the fixes for DB-015–DB-020. On Node.js 24.24.0, type checks were clean, 87 unit tests and 4 browser tests passed, and the static build generated 2 pages. In an isolated copy, both validation and build rejected a tagged fixture and a public-storage restriction independently, then accepted the valid control. No fixture identifiers appeared in `dist/`.
 
 ### Phase 3 — Prepare imports and start the launch catalog
 
