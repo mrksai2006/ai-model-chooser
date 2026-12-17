@@ -407,6 +407,82 @@ function optionPrice(value: unknown): string | undefined {
   return normalizeDecimalString(value);
 }
 
+interface ListingUpdate {
+  record: Record<string, unknown>;
+  fields: FieldChange[];
+  flags: ImportFlag[];
+}
+
+interface ListingUpdateState {
+  updates: Map<string, ListingUpdate>;
+  conflictedIds: Set<string>;
+}
+
+function recordListingUpdate(
+  state: ListingUpdateState,
+  listingId: string,
+  record: Record<string, unknown>,
+  fields: FieldChange[],
+  updateFlags: ImportFlag[],
+  exclusions: ImportExclusion[],
+  flags: ImportFlag[],
+): void {
+  const existing = state.updates.get(listingId);
+  if (existing && !isDeepStrictEqual(existing.record, record)) {
+    exclusions.push({
+      section: 'listings',
+      id: listingId,
+      code: 'identity_conflict',
+      reason: 'provider returned conflicting metadata for one listing',
+    });
+    state.updates.delete(listingId);
+    state.conflictedIds.add(listingId);
+    for (let index = flags.length - 1; index >= 0; index -= 1) {
+      const flag = flags[index]!;
+      if (flag.section === 'listings' && flag.id === listingId) flags.splice(index, 1);
+    }
+    return;
+  }
+  if (existing) return;
+
+  state.updates.set(listingId, { record, fields, flags: updateFlags });
+  flags.push(...updateFlags);
+}
+
+function materialPriceFlags(
+  listing: Catalog['listings'][number],
+  proposed: Record<string, unknown>,
+  checkTime: string,
+): ImportFlag[] {
+  const flags: ImportFlag[] = [];
+  for (const fieldName of ['inputPerMillion', 'outputPerMillion'] as const) {
+    const before = listing.offer[fieldName];
+    const after = isRecord(proposed.offer) ? proposed.offer[fieldName] : undefined;
+    if (before === after) continue;
+    if (typeof before === 'string' && typeof after === 'string') {
+      const beforeNumber = Number(before);
+      const afterNumber = Number(after);
+      if (
+        Number.isFinite(beforeNumber) &&
+        Number.isFinite(afterNumber) &&
+        (afterNumber >= beforeNumber * 2 || beforeNumber === 0)
+      ) {
+        flags.push({
+          code: 'price_jump',
+          section: 'listings',
+          id: listing.id,
+          fields: [`offer.${fieldName}`],
+          message: 'OpenRouter metadata indicates a material price change',
+          sourceIds: [listing.offer.sourceId],
+          dates: [checkTime],
+          details: { before, after, sourceIds: [listing.offer.sourceId], dates: [checkTime] },
+        });
+      }
+    }
+  }
+  return flags;
+}
+
 /**
  * Fetch public OpenRouter model metadata with bounded retries.
  * Metadata only updates reviewed listings matched by exact external identity;
@@ -423,9 +499,10 @@ export async function proposeModels(
   const flags: ImportFlag[] = [];
   const mappings = [...(options.identities ?? []), ...(options.mappings ?? [])];
   const checkTime = normalizeNow(options);
-  const updates = new Map<string, Record<string, unknown>>();
-  const updateFlags = new Map<string, ImportFlag[]>();
-  const conflictedListingIds = new Set<string>();
+  const listingUpdates: ListingUpdateState = {
+    updates: new Map(),
+    conflictedIds: new Set(),
+  };
   const verifiedIds = options.verifiedListingIds
     ? new Set(options.verifiedListingIds)
     : undefined;
@@ -477,12 +554,13 @@ export async function proposeModels(
     }
 
     const listing = matchingListings[0]!;
-    if (conflictedListingIds.has(listing.id)) continue;
+    if (listingUpdates.conflictedIds.has(listing.id)) continue;
     const proposed = structuredClone(listing) as unknown as Record<string, unknown>;
     const capabilities = Array.isArray(proposed.capabilities)
       ? proposed.capabilities.filter((value): value is string => typeof value === 'string')
       : [];
-    const nextCapabilities = [...new Set([...capabilities, ...entryCapabilities(entry)])].sort();
+    const providerCapabilities = entryCapabilities(entry);
+    const nextCapabilities = [...new Set([...capabilities, ...providerCapabilities])].sort();
     if (nextCapabilities.length !== capabilities.length) {
       proposed.capabilities = nextCapabilities;
     }
@@ -510,7 +588,7 @@ export async function proposeModels(
       }
     }
 
-    const entryHasVision = entryCapabilities(entry).includes('vision');
+    const entryHasVision = providerCapabilities.includes('vision');
     const architecture = isRecord(entry.architecture) ? entry.architecture : undefined;
     const architectureKnown =
       architecture !== undefined &&
@@ -527,74 +605,18 @@ export async function proposeModels(
       });
     }
     if (isDeepStrictEqual(proposed, listing)) continue;
-    const fields = simpleFieldChanges(listing, proposed);
-    const existingUpdate = updates.get(listing.id);
-    if (existingUpdate && !isDeepStrictEqual(existingUpdate, proposed)) {
-      exclusions.push({
-        section: 'listings',
-        id: listing.id,
-        code: 'identity_conflict',
-        reason: 'provider returned conflicting metadata for one listing',
-      });
-      updates.delete(listing.id);
-      updateFlags.delete(listing.id);
-      if ((updates as Map<string, Record<string, unknown>> & {
-        fields?: Map<string, FieldChange[]>;
-      }).fields) {
-        (updates as Map<string, Record<string, unknown>> & {
-          fields?: Map<string, FieldChange[]>;
-        }).fields!.delete(listing.id);
-      }
-      for (let index = flags.length - 1; index >= 0; index -= 1) {
-        const flag = flags[index]!;
-        if (flag.section === 'listings' && flag.id === listing.id) flags.splice(index, 1);
-      }
-      conflictedListingIds.add(listing.id);
-      continue;
-    }
-    if (updates.has(listing.id)) continue;
-
-    const listingFlags: ImportFlag[] = [];
-    for (const fieldName of ['inputPerMillion', 'outputPerMillion'] as const) {
-      const before = listing.offer[fieldName];
-      const after = isRecord(proposed.offer) ? proposed.offer[fieldName] : undefined;
-      if (before === after) continue;
-      if (typeof before === 'string' && typeof after === 'string') {
-        const beforeNumber = Number(before);
-        const afterNumber = Number(after);
-        if (
-          Number.isFinite(beforeNumber) &&
-          Number.isFinite(afterNumber) &&
-          (afterNumber >= beforeNumber * 2 || beforeNumber === 0)
-        ) {
-          listingFlags.push({
-            code: 'price_jump',
-            section: 'listings',
-            id: listing.id,
-            fields: [`offer.${fieldName}`],
-            message: 'OpenRouter metadata indicates a material price change',
-            sourceIds: [listing.offer.sourceId],
-            dates: [checkTime],
-            details: { before, after, sourceIds: [listing.offer.sourceId], dates: [checkTime] },
-          });
-        }
-      }
-    }
-    if (listingFlags.length > 0) {
-      flags.push(...listingFlags);
-      updateFlags.set(listing.id, listingFlags);
-    }
-    if ((updates as Map<string, Record<string, unknown>> & { fields?: Map<string, FieldChange[]> }).fields === undefined) {
-      (updates as Map<string, Record<string, unknown>> & { fields?: Map<string, FieldChange[]> }).fields =
-        new Map();
-    }
-    updates.set(listing.id, proposed);
-    (updates as Map<string, Record<string, unknown>> & {
-      fields?: Map<string, FieldChange[]>;
-    }).fields!.set(listing.id, fields);
+    recordListingUpdate(
+      listingUpdates,
+      listing.id,
+      proposed,
+      simpleFieldChanges(listing, proposed),
+      materialPriceFlags(listing, proposed, checkTime),
+      exclusions,
+      flags,
+    );
   }
 
-  if (updates.size === 0) {
+  if (listingUpdates.updates.size === 0) {
     return {
       status: 'unchanged',
       changes: [],
@@ -608,24 +630,20 @@ export async function proposeModels(
   const nextListings = [...approved.listings];
   const indexById = new Map(nextListings.map((listing, index) => [listing.id, index] as const));
   const changes: ImportProposal['changes'] = [];
-  const fieldMap = (updates as Map<string, Record<string, unknown>> & {
-    fields?: Map<string, FieldChange[]>;
-  }).fields;
 
-  for (const listingId of [...updates.keys()].sort()) {
-    const proposed = updates.get(listingId)!;
+  for (const listingId of [...listingUpdates.updates.keys()].sort()) {
+    const update = listingUpdates.updates.get(listingId)!;
     const index = indexById.get(listingId);
     if (index === undefined) continue;
     const original = approved.listings[index]!;
-    if (isDeepStrictEqual(original, proposed)) continue;
-    nextListings[index] = proposed as unknown as Catalog['listings'][number];
-    const listingFlags = updateFlags.get(listingId) ?? [];
+    if (isDeepStrictEqual(original, update.record)) continue;
+    nextListings[index] = update.record as unknown as Catalog['listings'][number];
     changes.push({
       action: 'update',
       section: 'listings',
       id: listingId,
-      fields: fieldMap?.get(listingId) ?? simpleFieldChanges(original, proposed),
-      ...(listingFlags.length ? { flags: listingFlags.map((flag) => flag.code) } : {}),
+      fields: update.fields,
+      ...(update.flags.length ? { flags: update.flags.map((flag) => flag.code) } : {}),
       sourceIds: [original.offer.sourceId],
       verifiedAt: checkTime,
     });
