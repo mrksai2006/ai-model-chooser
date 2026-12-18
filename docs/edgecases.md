@@ -490,6 +490,48 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Expected / observed:** Every candidate reference should resolve. The listing lookup treated `toString` as already registered and returned an empty listing table.
 - **Resolution:** Build ID dictionaries without inherited keys and use `Object.fromEntries` for ordered output. The [regression](../tests/unit/phase-4-policy.test.ts) failed on `62a3579` and passed after the change.
 
+**Phase 4 follow-up · 2026-12-18 UTC · `40e9982`** · Each case below passed `validateCatalog` with `production: false` and failed its [manual regression check](./evals.md#phase-4-follow-up-regressions) in `buildHomeIndex`. Use [synthetic catalogs](../tests/fixtures/phase-4/catalog.ts) at `T0 = 2026-01-05T12:00:00.000Z`.
+
+### DB-034 — A Vision recipe omitted the image-input requirement
+
+**P4.1 · Verified · EC-100 · EV4-37**
+
+- **Reproduce:** Give a Vision-rated model a text-only Free listing and an image-input Paid listing. Change the Vision recipe's `requiredCapabilities` from `["vision"]` to `[]`.
+- **Expected:** [Vision requires image input on the chosen route](./architecture.md#61-eligibility), even when the recipe omits the check.
+- **Observed:** Free gained the text-only listing with no exclusion. Paid kept the image-input listing in both runs.
+- **Cause:** `evaluateListingRoute` checks only capabilities listed in the recipe. An empty list passes on every route.
+- **Resolution:** Add the built-in `vision` route requirement for every Vision recipe, in addition to recipe-declared capabilities. EV4-37 now passes with and without the duplicate recipe declaration.
+
+### DB-035 — An unrelated citation expired a current Open route
+
+**P4.1 · Verified · EC-102 · EV4-38**
+
+- **Reproduce:** Start with current Free and Open routes and fresh weights, license and setup evidence. Add a second model citation covering only `name`, observed and reviewed 91 days before T0.
+- **Expected:** A name citation does not change the review deadline for self-hosting or licensing.
+- **Observed:** Open changed from eligible through `2026-01-19T12:00:00.000Z` to excluded with `expired_offer`. Free remained eligible.
+- **Cause:** `openSourceDeadlines` applies the 90-day limit to every model citation without checking which claim it supports.
+- **Resolution:** Limit Open source deadlines to citations that support weights, license or self-host difficulty. The unrelated name-only citation no longer changes the Open deadline; EV4-38 passes.
+
+### DB-036 — A name citation passed as Open license evidence
+
+**P4.1 · Verified · EC-09, EC-102 · EV4-39**
+
+- **Reproduce:** Keep all Open metadata, the local setup and a separate Free chat. Change the only model citation's `fields` to `["name"]`. No other citation supports the weights, license or self-host difficulty.
+- **Expected:** Withhold Open until its claims have supporting evidence. Keep the independently verified Free chat.
+- **Observed:** The model appeared in both views with no Open exclusion.
+- **Cause:** The engine checks populated metadata and source review dates but does not require the cited fields to support the Open claims.
+- **Resolution:** Require the model's citations collectively to cover `weights`, `license` and `selfHostDifficulty`, in addition to populated metadata and current sources. Name-only evidence now reports `missing_self_host_evidence`; restored evidence qualifies again in EV4-39.
+
+### DB-037 — Extreme decimal weights turned a winning fit into JSON null
+
+**P4.2–P4.3 · Verified · EC-103 · EV4-40**
+
+- **Reproduce:** Give A and B scores of 90 and 80 respectively on both higher-is-better signals. Replace weights `70/30` with `100/1e-310`, which pass the documented total tolerance. Inspect the reasons before and after JSON serialization.
+- **Expected:** A wins both signals, so the two fits stay `1` and `0` for either split.
+- **Observed:** The extreme split returned `[NaN, 0]` and serialized as `[null, 0]`, making A look like it had no comparison.
+- **Cause:** `scoreComparableGroup` converts the scaled numerator and denominator separately to `Number`. Both overflow for A, producing `Infinity / Infinity`.
+- **Resolution:** Reduce oversized integer numerator and denominator by one shared decimal divisor before conversion, retaining `BigInt` for exact ordering and ties. Both weight splits now preserve finite `1` and `0` fits through JSON; EV4-40 passes.
+
 ### Recording a new case
 
 For each observed issue, copy the template below and assign the next `DB-###` ID. Link the relevant `EC-##` case when an anticipated behavior fails. Keep resolved entries with their regression evidence so later sessions can verify the fix.

@@ -371,6 +371,19 @@ The original review covered EV0-01–EV0-03. See the [full acceptance run](#phas
 | EV4-35 · P4.3 | Compare the ranked report with F1, then reverse records. DB-032 | All 15 rows agree with the independently specified picks, reserves, listing IDs and exclusion counts. | An import worksheet order, missing view or unstable row changes the reported picks. |
 | EV4-36 · P4.3 | Use stable IDs that resemble inherited object properties. DB-033 | The model, listing and citation remain present under their exact IDs. | A reference disappears or resolves to an inherited property. |
 
+### Phase 4 follow-up regressions
+
+**Manual review · 2026-12-18 UTC · `40e9982` · EV4-37–EV4-40: initially 4 failed; after fixes 4 passed, 0 failed, 0 open.** These checks were added after the acceptance run below. Use [Phase 4 fixtures](../tests/fixtures/phase-4/catalog.ts) at T0, validate each catalog with `production: false`, then compare `buildHomeIndex` outputs. [DB-034–DB-037](./edgecases.md#db-034--a-vision-recipe-omitted-the-image-input-requirement) record the observed results and verified fixes.
+
+| Test / block | Scenario | Expected behaviour | Pass criteria |
+| --- | --- | --- | --- |
+| EV4-37 · P4.1 | **DB-034.** Give A a Vision score, Free text chat and Paid image input. Run the Vision recipe with `requiredCapabilities: ["vision"]`, then `[]`. | Vision always requires image input on the selected listing. | Both runs return no Vision/Free candidates, count A once under `capability_missing` in Free, and return A with only its image-input listing in Vision/Paid. |
+| EV4-38 · P4.1 | **DB-035.** Record A's current Coding/Open and Free results. Add a name-only citation reviewed 91 days ago. Use a 14-day listing review interval. | Only sources supporting the relevant Open claims can shorten their review period. | Both runs keep A's Open listing with `validUntil = 2026-01-19T12:00:00.000Z`, zero Open exclusions and identical Free results. |
+| EV4-39 · P4.1 | **DB-036.** Start with verified Free and Open routes. Reduce A's sole model citation to `fields: ["name"]`, then restore its weights, license and difficulty coverage. | Fresh but unrelated evidence cannot verify Open metadata. | A qualifies for Open before and after restoration. In the name-only run, Open omits A and counts `missing_self_host_evidence` once. The Free chat qualifies in all three runs. |
+| EV4-40 · P4.2–P4.3 | **DB-037.** Score A/B at `90/80` on each of two higher-is-better signals. Compare `70/30` with `100/1e-310` and round-trip each index through JSON. | Accepted weights produce finite fits for both members of the comparison group. | Both splits order A before B. Before and after serialization, both reason records have `groupSize = 2`, `tied = false` and finite fits within `1e-9` of `1` and `0` respectively. |
+
+**Retest evidence:** [Phase 4 regression tests](../tests/unit/phase-4-regressions.test.ts) cover EV4-37–EV4-40 independently. All four failed on the original code and pass after the fixes. The complete final run passed **181 unit tests across 14 files** and **4 Playwright smoke tests**, with no TypeScript diagnostics and a successful two-page build. Production catalog validation still exits 0 with the expected pre-data message under O03.
+
 ### Phase 4 acceptance run
 
 **2026-12-18 UTC · P4.1–P4.3 · Node.js 24.24.0 · `phase-4-complete`.** Tested synthetic releases at `2026-01-05T12:00:00.000Z`. The results below concern the engine and prepared page data. Browser smoke tests exercise the existing static pages. No approved production release is available under O03.

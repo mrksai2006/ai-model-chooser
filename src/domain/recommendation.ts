@@ -388,7 +388,10 @@ function resolveRecipe(data: CatalogData, selected: TaskRecipe[]): UsableRecipe 
     endMs,
     signals,
     variants: [...recipe.variants],
-    requiredCapabilities: [...recipe.requiredCapabilities],
+    requiredCapabilities: [...new Set([
+      ...recipe.requiredCapabilities,
+      ...(recipe.taskId === 'vision' ? ['vision'] : []),
+    ])].sort(compareStableIds),
   };
 }
 
@@ -513,6 +516,21 @@ function listingMatchesAccess(
   );
 }
 
+const OPEN_CLAIM_FIELDS = ['weights', 'license', 'selfHostDifficulty'] as const;
+const OPEN_CLAIM_FIELD_SET: ReadonlySet<string> = new Set(OPEN_CLAIM_FIELDS);
+
+function hasOpenEvidence(model: Model, data: CatalogData): boolean {
+  const covered = new Set<string>();
+  for (const evidenceId of model.evidenceIds) {
+    const evidence = data.evidenceById.get(evidenceId);
+    if (!evidence) return false;
+    for (const field of evidence.fields) {
+      if (OPEN_CLAIM_FIELD_SET.has(field)) covered.add(field);
+    }
+  }
+  return OPEN_CLAIM_FIELDS.every((field) => covered.has(field));
+}
+
 function openSourceDeadlines(
   listing: Listing,
   model: Model,
@@ -530,6 +548,7 @@ function openSourceDeadlines(
   for (const evidenceId of model.evidenceIds) {
     const evidence = data.evidenceById.get(evidenceId);
     if (!evidence) return null;
+    if (!evidence.fields.some((field) => OPEN_CLAIM_FIELD_SET.has(field))) continue;
     const source = data.sourcesById.get(evidence.sourceId);
     if (!source) return null;
     const reviewedAtMs = parseTimestamp(source.reviewedAt);
@@ -556,7 +575,9 @@ function evaluateListingRoute(
   const failures: RouteFailureReason[] = [];
   if (listing.status !== 'active' && listing.status !== 'beta') failures.push('lifecycle_ineligible');
   if (access === 'open' && !(model.weightsUrl && model.licenseName && model.licenseUrl &&
-    model.licenseCategory && model.selfHostDifficulty)) failures.push('missing_self_host_evidence');
+    model.licenseCategory && model.selfHostDifficulty && hasOpenEvidence(model, data))) {
+    failures.push('missing_self_host_evidence');
+  }
   if (!nonEmpty(listing.mainLimit)) failures.push('limit_missing');
 
   const isLocal = listing.accessMethod === 'local';

@@ -269,11 +269,16 @@ export function scoreComparableGroup(group: ComparableGroup): TaskFitResult {
   }
 
   const denominator = 2n * BigInt(modelIds.length - 1) * totalScaledWeight;
+  // Reduce oversized integers before Number conversion; direct conversion can yield
+  // Infinity / Infinity for otherwise valid, extremely small decimal weights.
+  const excessDigits = denominator.toString().length - 15;
+  const divisor = excessDigits > 0 ? 10n ** BigInt(excessDigits) : 1n;
+  const numericDenominator = Number(denominator / divisor);
   const internal = modelIds
     .map((modelId) => ({
       modelId,
       numerator: fitNumerators.get(modelId) ?? 0n,
-      taskFit: Number(fitNumerators.get(modelId) ?? 0n) / Number(denominator),
+      taskFit: Number((fitNumerators.get(modelId) ?? 0n) / divisor) / numericDenominator,
     }))
     .sort((a, b) => {
       if (a.numerator > b.numerator) return -1;
