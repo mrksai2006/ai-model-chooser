@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 import { CANONICAL_DECIMAL } from './price.ts';
 
-export const SUPPORTED_SCHEMA_VERSION = '1.0.0';
+export const SUPPORTED_SCHEMA_VERSION = '1.1.0';
+const SUPPORTED_VERSIONS = ['1.0.0', SUPPORTED_SCHEMA_VERSION] as const;
 
 const UTC_TIMESTAMP =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/;
@@ -55,8 +56,8 @@ const httpsUrl = z.string().refine(isHttpsUrl, 'must be an HTTPS URL');
 const nonEmptyList = z.array(nonEmptyString).min(1);
 
 const ReleaseSchema = z.strictObject({
-  schemaVersion: z.literal(SUPPORTED_SCHEMA_VERSION, {
-    error: `missing or unsupported schemaVersion; expected ${SUPPORTED_SCHEMA_VERSION}`,
+  schemaVersion: z.enum(SUPPORTED_VERSIONS, {
+    error: `missing or unsupported schemaVersion; expected ${SUPPORTED_VERSIONS.join(' or ')}`,
   }),
   releaseId: nonEmptyString,
   asOf: utcTimestamp,
@@ -119,7 +120,8 @@ const ListingSchema = z.strictObject({
   accessMethod: z.enum(['web-chat', 'coding-tool', 'api', 'local']),
   hosting: z.enum(['cloud', 'self-host']),
   billingType: z.enum(['free', 'paid', 'subscription']),
-  status: z.enum(['active', 'retiring']),
+  status: z.enum(['active', 'beta', 'deprecated', 'retiring']),
+  retiresAt: utcTimestamp.optional(),
   supportedVariants: nonEmptyList,
   capabilities: z.array(nonEmptyString),
   contextTokens: z.number().int().positive(),
@@ -198,6 +200,7 @@ const TaskRecipeSchema = z.strictObject({
   protocols: nonEmptyList,
   variants: nonEmptyList,
   evidenceSelectionRule: nonEmptyString.optional(),
+  dateWindow: z.strictObject({ start: utcTimestamp, end: utcTimestamp }).optional(),
   weights: z.record(z.string(), finiteNumber.nonnegative()),
   explanation: nonEmptyString,
 });

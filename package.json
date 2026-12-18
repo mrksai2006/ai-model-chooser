@@ -17,7 +17,8 @@
     "import:models": "node scripts/import/cli.ts models",
     "import:benchmarks": "node scripts/import/cli.ts benchmarks",
     "import:huggingface": "node scripts/import/cli.ts huggingface",
-    "import:coverage": "node scripts/import/cli.ts coverage"
+    "import:coverage": "node scripts/import/cli.ts coverage",
+    "coverage:ranked": "node scripts/import/cli.ts ranked-coverage"
   },
   "dependencies": {
     "astro": "^7.5.2",

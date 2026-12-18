@@ -70,6 +70,13 @@ Use the case IDs in tests and review notes. The work-block references point to t
 | EC-97 | One model lacks task evidence and has two expired routes; another belongs to the reference group but has no Free route. | Derive exclusion counts and shortfall text from the same structured decisions. Count distinct models per reported reason rather than listings or providers, apply one documented reason policy consistently, and keep counts consistent with the visible explanation. | Multi-failure and multi-route fixtures with hand-calculated exclusion counts |
 | EC-98 | Two models or the whole group tie, different signal contributions produce an exact aggregate tie, or near-but-unequal fits display identically after rounding. | Apply the relative-position formula to all-tied signals, label only exact ties, and use stable IDs only for exact ties. Keep near ties ordered by unrounded fit and use a deterministic signal summation order. | Two-model, all-tied, aggregate-tie and display-precision fixtures within `1e-9` |
 | EC-99 | Model or listing IDs are numeric-looking, case-varied or non-ASCII, and identical inputs are generated under different locales, timezones and actual build times with the same `asOf`. | Use a specified locale-independent stable-ID comparator and the explicit release time, never the build wall clock. Produce equivalent, preferably byte-stable, `HomeIndex` output with identical order and reasons. | Locale/timezone matrix with shuffled inputs and different actual build times |
+| EC-100 | A recipe declares required capabilities such as image input. The model has task-tagged evidence and a compatible variant, but its only Free listing is text-only while a paid listing supports the capability. An image-generation model is also offered as a Vision candidate. | Require the chosen listing to satisfy every recipe-required capability as well as the task tag, variant and access conditions. Exclude the Free view with a specific capability reason, never borrow another route's capability, and do not treat image generation as image understanding. | Vision (image input) Free/Paid fixture with a text-only Free chat, a paid image-input API and an image-generation control |
+| EC-101 | A model has `identityStatus` `provisional` or `unverified`, or a still-unresolved alias, yet carries task-tagged scores and a compatible listing. | Apply the identity gate before evidence or access. Only a verified release may enter the reference group or a recommendation; exclude the others with an identity reason, keep them discoverable where allowed without a rank or score, and never let a score or listing override the gate. | Provisional and unverified identity fixtures with scores, beside a verified control |
+| EC-102 | A listing's offer verification is fresh, but its `priceCheckedAt` is older than the 30-day price limit or the backing source's `reviewedAt` is older than the 90-day license or self-host limit; free verification follows the 14-day limit recorded in `offer.reviewBy`. | Derive each applicable review deadline from its own policy limit and claim, and let the earliest one cap `validUntil` for the affected view or claim. Exclude or flag the stale Paid price or Open self-host claim at its exact cutoff instead of presenting it as verified; rechecking one claim never renews another. | Fixed-clock fixtures with a fresh offer and stale price or source review at one millisecond before, at and after each cutoff, with valid controls |
+| EC-103 | Recipe weights are decimal percentages such as `33.33`, `33.33`, `33.34`, contain binary-float drift such as `0.1 + 0.2`, are keyed to a signal missing from `evaluationIds`, omit a signal, or total `99.99` or `100.01`. | Validate weights with exact decimal arithmetic or a documented tolerance so a decimal split totaling 100 passes regardless of binary representation, and reject totals that differ from 100, zero or negative weights, and missing or extra signal keys. Sum contributions in a fixed order so key order cannot change fit. | `33.33/33.33/33.34` acceptance, `99.99` and `100.01` rejection, missing, extra and shuffled weight-key fixtures |
+| EC-104 | A model's lifecycle says `active` or `beta`, but `retiresAt` is at or before `asOf` or before its verification, or `retiresAt` falls between verification and the review deadline. | Treat the earliest applicable retirement as a real cutoff. Once `retiresAt <= asOf` the release is retired and ineligible for new picks even if the stored lifecycle says Active or Beta, and the inconsistent record is flagged for review. A future `retiresAt` caps `validUntil` ahead of later review or expiry deadlines. | Active model with a past `retiresAt`, an inconsistent-lifecycle control and a future `retiresAt` before the review deadline, checked at the boundary instant |
+| EC-105 | A qualifying Paid listing is billed by subscription, or quotes dated billing terms with unknown (`null` or omitted) or single-component per-token prices. | Qualify the Paid view from the verified paid route and its dated billing terms. Keep missing per-token amounts unknown (`—`), never zero, and never an exclusion reason when terms are dated. Never compare subscription and per-token billing, and apply Paid eligibility only to the Paid view. | Subscription-only, one-component and null-price paid listings with dated terms; verify Paid picks and unknown values |
+| EC-106 | Four or more models qualify in one view, for example a five-model reference group with all routes current. | Return every qualifying model in the ordered view list: the first three as picks and every remaining model as an ordered reserve, with no duplicate model and no truncation at three. Exclusion counts include only models that did not qualify, never reserve candidates. | Five-model fixture: view holds five ordered entries, the first three picks plus two reserves in unrounded fit order, and exclusion counts omit reservists |
 
 **Browsing, navigation, accessibility, and privacy** · P5.1–P6.4, P8.1 · [Architecture §3](./architecture.md#3-pages-and-user-journeys)
 
@@ -432,6 +439,48 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Expected:** Report the intentional pre-data state and exit 0, matching the build, while an explicit missing path and `--require-catalog` still fail.
 - **Observed:** The CLI reported `file does not exist` and exited 1 with the same diagnostic as a genuinely broken explicit path, so the Phase 3 exit check could not tell pending launch data from a broken catalog.
 - **Cause and resolution:** [The validator CLI](../scripts/validate.ts) always treated the resolved default path as an explicit file. It now reports an absent default path with a "nothing to validate" message and exit 0 unless `--require-catalog` is passed for release checks; explicit paths remain fatal when missing. **EV3-31: Fail → Pass.**
+
+**Phase 4 review · 2026-12-18 UTC** · Synthetic catalogs at `2026-01-05T12:00:00.000Z`, working tree based on `78192e2`. The [policy regression tests](../tests/unit/phase-4-policy.test.ts) reproduced the following before correction.
+
+### DB-028 — A singleton explanation invented a position
+
+**P4.2–P4.3 · Verified · EC-15 · EV4-33**
+
+- **Reproduce:** Score one model and inspect the serialized explanation, not just the group result.
+- **Expected / observed:** Both fit and position should be absent. Fit was `null`, but the explanation assigned position `0`.
+- **Resolution:** Return `null` for a signal without peers and include the group size in the explanation. Retest passed.
+
+### DB-029 — An editorial deadline could be extended by the offer
+
+**P4.1 · Verified · EC-102 · EV4-34**
+
+- **Reproduce:** Verify Free at T0 and set `reviewBy` to T0 + 60 days.
+- **Expected / observed:** The route should stop at day 14. It remained current until day 60. The listing contract also lacked a separate retirement date.
+- **Resolution:** Cap verification independently of `reviewBy` and include listing retirement among the deadlines. Retest passed at the exact cutoff.
+
+### DB-030 — A later result could override the recipe
+
+**P4.2 · Verified · EC-90–EC-92 · EV4-06, EV4-13–EV4-15**
+
+- **Reproduce:** Add a higher run after the recipe end but before or at release. Repeat with missing policy and tied or conflicting runs.
+- **Expected / observed:** The 70/30 fits should remain `0.85, 0.65, 0`. They became `0.65, 0.5, 0.35`; the engine also broke unresolved run ties by score ID.
+- **Resolution:** Enforce the pinned policy and inclusive dates before selection. Return `invalid_recipe` or `ambiguous_run` where appropriate. All boundary and shuffle checks passed.
+
+### DB-031 — A mirror hid an upstream ranking restriction
+
+**P4.1 · Verified · EC-89 · EV4-12**
+
+- **Reproduce:** Change the original publisher's ranking permission behind a permissive mirror and re-evaluate the in-memory catalog.
+- **Expected / observed:** The affected model should become Unrated. The engine checked only the immediate source and returned Rated. Production validation already rejected this input.
+- **Resolution:** Follow the entire source chain for rating and selection. Missing, cyclic or restricted provenance cannot authorize ranking. Initial restriction, approval and revocation passed in sequence.
+
+### DB-032 — Ranked coverage was missing
+
+**P4.3 · Verified · EC-95–EC-97 · EV4-35**
+
+- **Reproduce:** Request the ranked rows for a selected recipe and compare the result to F1.
+- **Expected / observed:** The build needed 15 rows in ranking order. The recommendation result had no coverage rows; the earlier import worksheet only assessed data readiness.
+- **Resolution:** Derive the review report from the same decisions as `HomeIndex`. The [F1 comparison](../tests/unit/phase-4-coverage.test.ts) passed for all 15 rows, including reserves.
 
 ### Recording a new case
 

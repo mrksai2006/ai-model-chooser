@@ -6,6 +6,8 @@ import { proposeManualImport, approveImport } from './manual.ts';
 import { proposeModels, proposeBenchmarks } from './openrouter.ts';
 import { proposeHuggingFace } from './huggingface.ts';
 import { buildCoverageReport } from './coverage.ts';
+import { recommendCatalog } from '../../src/domain/recommendation.ts';
+import { utcMillis } from '../../src/domain/catalog-schema.ts';
 import { formatCatalogIssue } from '../../src/build/load-catalog.ts';
 import { parseIdentityMappings } from './manual-input.ts';
 import type { IdentityMapping } from './identity.ts';
@@ -181,6 +183,7 @@ async function main(): Promise<number> {
         '  benchmarks               Propose benchmark scores from OpenRouter Benchmarks',
         '  huggingface <repository> Assess a Hugging Face model card for permitted metadata',
         '  coverage                 Print the task/access coverage review report',
+        '  ranked-coverage          Print ranked picks and exclusions at release.asOf',
         '',
         'Options:',
         '  --catalog <path>         Approved catalog path (default: PRODUCTION_CATALOG_PATH or data/catalog.json)',
@@ -203,6 +206,12 @@ async function main(): Promise<number> {
   const approved = await readApprovedCatalog(options.catalogPath);
   let proposal: ImportProposal | undefined;
   let approvedCatalog: Catalog | undefined;
+
+  if (command === 'ranked-coverage') {
+    const { coverage } = recommendCatalog(approved, { nowMs: utcMillis(approved.release.asOf) });
+    console.log(JSON.stringify(coverage, null, 2));
+    return 0;
+  }
 
   if (command === 'coverage') {
     console.log(JSON.stringify(buildCoverageReport(approved), null, 2));

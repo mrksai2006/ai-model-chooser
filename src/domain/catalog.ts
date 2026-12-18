@@ -30,13 +30,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Report envelope errors before inspecting individual records or their references.
+function schemaVersion(input: Record<string, unknown>): string {
+  return isRecord(input.release) && input.release.schemaVersion === '1.0.0'
+    ? '1.0.0' : SUPPORTED_SCHEMA_VERSION;
+}
+
 function checkRoot(input: Record<string, unknown>): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const key of Object.keys(input)) {
     if (!Object.hasOwn(CatalogSchema.shape, key)) {
       issues.push({
         recordId: 'catalog', path: key,
-        message: `unknown top-level field for schema ${SUPPORTED_SCHEMA_VERSION}`,
+        message: `unknown top-level field for schema ${schemaVersion(input)}`,
       });
     }
   }
@@ -84,7 +89,7 @@ function schemaIssues(input: Record<string, unknown>, error: z.ZodError): Valida
     if (issue.code === 'unrecognized_keys') {
       for (const key of issue.keys) {
         issues.push(recordIssue(section, recordId, formatField([...path, key]),
-          `unknown field for schema ${SUPPORTED_SCHEMA_VERSION}`));
+          `unknown field for schema ${schemaVersion(input)}`));
       }
     } else {
       issues.push(recordIssue(section, recordId, formatField(path), issue.message));

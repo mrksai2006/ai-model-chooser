@@ -203,6 +203,8 @@ For launch, prefer **one approved comparable evaluation per task, weighted 100%*
 
 Each recipe pins the evaluation version, metric, compatible configuration, source-selection policy, and date window. Select one result per model per signal using that policy, never the best score across attempts. Keep source types distinct. A change to the recipe requires a new version and an updated methodology page.
 
+Schema `1.1.0` adds `TaskRecipe.dateWindow` (`start` and `end`, both inclusive UTC instants) and supports Beta/Deprecated listing status and optional listing `retiresAt`. `1.0.0` remains readable. Ranking requires a window and an explicit `evidenceSelectionRule`: `independent-only-latest` requires an independent result; `independent-first-latest` permits self-reported results only if no eligible independent result exists. Select the latest evaluation within that source class. Reject duplicate run IDs or an unresolved tie for latest; do not break those ties by score or row ID. Neither a score nor its citation may postdate `Release.asOf`. Missing or unknown policy leaves the task unranked.
+
 ### 6.3 Comparable scores and ordering
 
 1. Form one **reference group** per task and release: distinct eligible model releases with complete comparable evidence for every required signal. Establish the group before filtering by access view. Keep it fixed for the release so switching tabs cannot change the measured task fit.
@@ -221,6 +223,8 @@ Each recipe pins the evaluation version, metric, compatible configuration, sourc
 **Illustrative calculation, not model data:** In a three-model group, a model that places first on one signal and second on another has positions `1` and `0.5`. With example weights `70` and `30`, its internal fit is `0.85`. The card explains the two results and weights. It must not say “85% likely to succeed.”
 
 The “Why” panel and methodology page are generated from the same recipe and score IDs used in sorting. Include the group size, evaluation dates, score variants, and proxy caveat. Different tasks and weekly releases are not directly comparable.
+
+For review, `npm run coverage:ranked -- --catalog <path>` prints the 15 ranked rows at `Release.asOf`, including picks, eligible IDs, recipe versions and exclusion details. `npm run import:coverage` is the earlier data-readiness worksheet. Count each excluded model once: identity, lifecycle, task tag, evidence, then route. Within route failures prefer lifecycle, expiry, missing self-host evidence, capability, variant, action, then limit; use `no_matching_access` if no route matches. A model without a usable route in any view has the same primary exclusion across views. Weight totals permit at most `1e-9` percentage points of floating-point noise; exact scaled numerators decide fit ties.
 
 ## 7. Static delivery and freshness
 
