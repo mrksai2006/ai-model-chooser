@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +42,20 @@ function runCli(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
     cwd: repoRoot,
     encoding: 'utf8',
     env: { ...process.env, ...env },
+  });
+  if (result.error) throw result.error;
+  return {
+    status: result.status,
+    stdout: result.stdout ?? '',
+    stderr: result.stderr ?? '',
+  };
+}
+
+function runCliIn(cwd: string, args: readonly string[]) {
+  const result = spawnSync(process.execPath, [cliPath, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env },
   });
   if (result.error) throw result.error;
   return {
@@ -333,5 +347,44 @@ describe('EV2-11 — deterministic across timezones', () => {
     expect(impossibleKolkata.status).toBe(1);
     expect(impossibleUtc.stderr).toBe(impossibleKolkata.stderr);
     expect(impossibleUtc.stderr).toContain('listings[listing-a1].offer.verifiedAt');
+  });
+});
+
+describe('EV3-31 — absent production catalog handling', () => {
+  it('reports an absent default catalog without failing the check', () => {
+    const cwd = temporaryDirectory();
+    const result = runCliIn(cwd, []);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toContain('No approved production catalog');
+    expect(result.stdout).toContain('data');
+    expect(result.stdout).toContain('catalog.json');
+    expect(result.stdout).not.toContain('Validated ');
+  });
+
+  it('fails on an absent default catalog when --require-catalog is set', () => {
+    const cwd = temporaryDirectory();
+    const result = runCliIn(cwd, ['--require-catalog']);
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).not.toContain('Validated ');
+    expect(result.stderr).toContain('Validation failed');
+    expect(result.stderr).toContain('catalog.json');
+    expect(result.stderr).toContain('file does not exist');
+  });
+
+  it('validates data/catalog.json at the default path when present', () => {
+    const cwd = temporaryDirectory();
+    const dataDir = join(cwd, 'data');
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(join(dataDir, 'catalog.json'), JSON.stringify(makeCatalog(), null, 2), 'utf8');
+    const result = runCliIn(cwd, []);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toContain('Validated');
+    expect(result.stdout).toContain('release-2026-01-05');
+    expect(result.stdout).toContain('1 model, 2 listings.');
   });
 });

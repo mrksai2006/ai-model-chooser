@@ -424,6 +424,15 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Observed:** B conflicted with and deleted A's pending update, but the repeated A was treated as a fresh update and reinstated the change. The flag attached to the first A was not removed, so a conflicted listing could still carry a stale price-change warning depending on duplicate order.
 - **Cause and resolution:** The adapter relied only on whether an update currently existed and cleaned up the update on conflict without all per-listing flag state. It now records conflicted listing IDs for the whole response, skips later entries and removes listing flags on conflict. A manual A/B/A check returned `unchanged` with an `identity_conflict`, zero changes and no listing flags; **EV3-30** records the scenario.
 
+### DB-027 — An absent pre-data catalog looked like a malformed file
+
+**P3.1 · Verified · [EV3-31](./evals.md#phase-3-acceptance-run)**
+
+- **Reproduce:** Run `npm run validate` without a catalog argument while no approved `data/catalog.json` is committed.
+- **Expected:** Report the intentional pre-data state and exit 0, matching the build, while an explicit missing path and `--require-catalog` still fail.
+- **Observed:** The CLI reported `file does not exist` and exited 1 with the same diagnostic as a genuinely broken explicit path, so the Phase 3 exit check could not tell pending launch data from a broken catalog.
+- **Cause and resolution:** [The validator CLI](../scripts/validate.ts) always treated the resolved default path as an explicit file. It now reports an absent default path with a "nothing to validate" message and exit 0 unless `--require-catalog` is passed for release checks; explicit paths remain fatal when missing. **EV3-31: Fail → Pass.**
+
 ### Recording a new case
 
 For each observed issue, copy the template below and assign the next `DB-###` ID. Link the relevant `EC-##` case when an anticipated behavior fails. Keep resolved entries with their regression evidence so later sessions can verify the fix.

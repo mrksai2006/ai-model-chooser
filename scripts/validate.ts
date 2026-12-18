@@ -2,15 +2,18 @@ import { formatCatalogIssue, loadCatalogFile } from '../src/build/load-catalog.t
 import { PRODUCTION_CATALOG_PATH } from '../src/build/production-catalog.ts';
 
 const USAGE = [
-  'Usage: npm run validate -- [--allow-fixtures] [catalog.json]',
+  'Usage: npm run validate -- [--allow-fixtures] [--require-catalog] [catalog.json]',
   '',
   'Validates a catalog with production rules by default.',
+  'With no file argument, checks data/catalog.json. An absent default catalog is reported and',
+  'exits 0 while launch data is pending; --require-catalog makes that absence a failure.',
   'Use --allow-fixtures only for synthetic Phase 2 test catalogs.',
 ].join('\n');
 
 interface CliOptions {
-  filePath: string;
+  filePath: string | undefined;
   allowFixtures: boolean;
+  requireCatalog: boolean;
 }
 
 class UsageError extends Error {}
@@ -18,11 +21,16 @@ class UsageError extends Error {}
 function parseArgs(argv: readonly string[]): CliOptions | 'help' {
   let filePath: string | undefined;
   let allowFixtures = false;
+  let requireCatalog = false;
 
   for (const arg of argv) {
     if (arg === '--help' || arg === '-h') return 'help';
     if (arg === '--allow-fixtures') {
       allowFixtures = true;
+      continue;
+    }
+    if (arg === '--require-catalog') {
+      requireCatalog = true;
       continue;
     }
     if (arg.startsWith('-')) {
@@ -34,7 +42,7 @@ function parseArgs(argv: readonly string[]): CliOptions | 'help' {
     filePath = arg;
   }
 
-  return { filePath: filePath ?? PRODUCTION_CATALOG_PATH, allowFixtures };
+  return { filePath, allowFixtures, requireCatalog };
 }
 
 function main(argv: readonly string[]): number {
@@ -55,9 +63,19 @@ function main(argv: readonly string[]): number {
     return 0;
   }
 
-  const result = loadCatalogFile(options.filePath, {
+  const explicitPath = options.filePath !== undefined;
+  const filePath = options.filePath ?? PRODUCTION_CATALOG_PATH;
+  const result = loadCatalogFile(filePath, {
     production: !options.allowFixtures,
   });
+
+  // The build treats an absent production catalog as the pre-data state. Mirror that here
+  // unless the caller explicitly requires a catalog, for example at release time.
+  if (!result.ok && result.missing === true && !explicitPath && !options.requireCatalog) {
+    console.log(`No approved production catalog at ${result.filePath}: nothing to validate.`);
+    console.log('The site builds without one until reviewed launch data is committed. Use --require-catalog to fail while it is absent.');
+    return 0;
+  }
 
   if (result.ok) {
     const { release, models, listings } = result.data;
