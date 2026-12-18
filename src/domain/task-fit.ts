@@ -48,6 +48,7 @@ export type TaskFitResult =
       readonly ok: true;
       readonly comparable: boolean;
       readonly entries: readonly ScoredModel[];
+      readonly positions: ReadonlyMap<string, ReadonlyMap<string, number | null>>;
     }
   | { readonly ok: false; readonly issues: readonly TaskFitIssue[] };
 
@@ -166,8 +167,7 @@ export function scoreComparableGroup(group: ComparableGroup): TaskFitResult {
   }
 
   const seenSignals = new Set<string>();
-  const weightDecimals = new Map<string, DecimalValue>();
-  let allWeightsPositive = signals.length > 0;
+  const weights: { signal: ComparableSignal; decimal: DecimalValue }[] = [];
 
   for (const signal of signals) {
     if (seenSignals.has(signal.signalId)) {
@@ -179,25 +179,15 @@ export function scoreComparableGroup(group: ComparableGroup): TaskFitResult {
     }
     seenSignals.add(signal.signalId);
 
-    if (!Number.isFinite(signal.weight) || signal.weight <= 0) {
-      allWeightsPositive = false;
+    const decimal = decimalValue(signal.weight);
+    if (!decimal || signal.weight <= 0) {
       issues.push({
         code: 'invalid_weight',
         message: `signal ${signal.signalId} must have a positive weight`,
         signalId: signal.signalId,
       });
     } else {
-      const decimal = decimalValue(signal.weight);
-      if (!decimal) {
-        allWeightsPositive = false;
-        issues.push({
-          code: 'invalid_weight',
-          message: `signal ${signal.signalId} has an unreadable weight`,
-          signalId: signal.signalId,
-        });
-      } else {
-        weightDecimals.set(signal.signalId, decimal);
-      }
+      weights.push({ signal, decimal });
     }
 
     for (const modelId of modelIds) {
@@ -232,39 +222,30 @@ export function scoreComparableGroup(group: ComparableGroup): TaskFitResult {
     }
   }
 
-  if (allWeightsPositive) {
-    const decimals = signals.map((signal) => weightDecimals.get(signal.signalId));
-    if (
-      decimals.some((decimal) => decimal === undefined) ||
-      !weightsTotalIsHundred(decimals.filter((decimal): decimal is DecimalValue => decimal !== undefined))
-    ) {
-      issues.push({
-        code: 'invalid_weight_total',
-        message: 'signal weights must total exactly 100',
-      });
-    }
+  if (weights.length && weights.length === signals.length &&
+      !weightsTotalIsHundred(weights.map(({ decimal }) => decimal))) {
+    issues.push({ code: 'invalid_weight_total', message: 'signal weights must total 100' });
   }
 
   if (issues.length > 0) {
     return { ok: false, issues };
   }
 
+  // Keep the exact comparison inputs for Why rather than computing positions a second time.
+  const positions = new Map(modelIds.map((id) => [id, new Map<string, number | null>()]));
   if (modelIds.length === 1) {
+    for (const signal of signals) positions.get(modelIds[0])?.set(signal.signalId, null);
     return {
       ok: true,
       comparable: false,
+      positions,
       entries: [{ modelId: modelIds[0], taskFit: null, tied: false }],
     };
   }
 
-  const orderedSignals = [...signals].sort((a, b) => compareStableIds(a.signalId, b.signalId));
-  const weightValues = orderedSignals.map((signal) => {
-    const decimal = weightDecimals.get(signal.signalId);
-    if (!decimal) throw new Error(`missing validated weight for ${signal.signalId}`);
-    return { signal, decimal };
-  });
-  const maxScale = weightValues.reduce((max, item) => Math.max(max, item.decimal.scale), 0);
-  const scaledWeights = weightValues.map((item) => ({
+  weights.sort((a, b) => compareStableIds(a.signal.signalId, b.signal.signalId));
+  const maxScale = weights.reduce((max, item) => Math.max(max, item.decimal.scale), 0);
+  const scaledWeights = weights.map((item) => ({
     signal: item.signal,
     weight: item.decimal.numerator * 10n ** BigInt(maxScale - item.decimal.scale),
   }));
@@ -280,6 +261,7 @@ export function scoreComparableGroup(group: ComparableGroup): TaskFitResult {
         .filter((otherId) => otherId !== modelId)
         .map((otherId) => signal.values[otherId]);
       const relative = relativePosition(value, otherValues, signal.direction);
+      positions.get(modelId)?.set(signal.signalId, relative.position);
       const positionNumerator = BigInt(2 * relative.worse + relative.tiedPeers);
       const current = fitNumerators.get(modelId) ?? 0n;
       fitNumerators.set(modelId, current + weight * positionNumerator);
@@ -307,6 +289,7 @@ export function scoreComparableGroup(group: ComparableGroup): TaskFitResult {
   return {
     ok: true,
     comparable: true,
+    positions,
     entries: internal.map((entry) => ({
       modelId: entry.modelId,
       taskFit: entry.taskFit,

@@ -369,6 +369,23 @@ The original review covered EV0-01–EV0-03. See the [full acceptance run](#phas
 | EV4-33 · P4.2–P4.3 | Serialize a one-model group. DB-028 | The reason contains group size 1 and `null` for both fit and position. | The explanation invents a percentile. |
 | EV4-34 · P4.1 | Set a 60-day Free review, then test an earlier Beta listing retirement. DB-029 | Verification ends at day 14 or earlier retirement, exclusively. | A later review extends either deadline. |
 | EV4-35 · P4.3 | Compare the ranked report with F1, then reverse records. DB-032 | All 15 rows agree with the independently specified picks, reserves, listing IDs and exclusion counts. | An import worksheet order, missing view or unstable row changes the reported picks. |
+| EV4-36 · P4.3 | Use stable IDs that resemble inherited object properties. DB-033 | The model, listing and citation remain present under their exact IDs. | A reference disappears or resolves to an inherited property. |
+
+### Phase 4 acceptance run
+
+**2026-12-18 UTC · P4.1–P4.3 · Node.js 24.24.0 · `phase-4-complete`.** Tested synthetic releases at `2026-01-05T12:00:00.000Z`. The results below concern the engine and prepared page data. Browser smoke tests exercise the existing static pages. No approved production release is available under O03.
+
+| Checks | Expected behaviour | Actual behaviour | Result |
+| --- | --- | --- | --- |
+| EV4-01–04, 16–17, 23–25, 27–28, 30–31, 34 | One current, actionable route must meet every condition. | [Eligibility](../tests/unit/phase-4-home-index.test.ts) and [expiry](../tests/unit/phase-4-expiry.test.ts) checks excluded incompatible routes, preserved Beta and unknown prices, preferred the newest usable listing and enforced exclusive 14/30/90-day and retirement deadlines. | Pass |
+| EV4-05–08, 10–11, 21, 26, 33 | Use one complete group, reject overlaps, order exact ties and omit singleton comparisons. | [Scoring](../tests/unit/phase-4-scoring.test.ts) and mixed-unit integration returned `0.85, 0.65, 0`. Free and Paid retained the same positions. No partial evidence or split-variant route qualified. Singleton fit and position were `null`. | Pass |
+| EV4-12–15, 18 | Respect source rights, selected version, run policy, calendar window and release cutoff. | [Policy checks](../tests/unit/phase-4-policy.test.ts) rejected unresolved runs, restricted sources, future facts and unpinned recipes. Both window endpoints were included. Only the selected version supplied the results. | Pass |
+| EV4-09, 19–20, 29, 32, 35 | All 15 F1 lists, reasons and review rows agree. | [Coverage](../tests/unit/phase-4-coverage.test.ts) matched all F1 orders and reserves. The zero-to-four check produced `0, 1, 2, 3, 3` picks. [Derivations](../tests/unit/phase-4-recommendation.test.ts) counted each excluded model once and preserved the same ranking in alternatives and methodology. | Pass |
+| EV4-22, 36 | Stable IDs and release time determine order and references. | Reversed rows and a changed wall clock preserved JSON. Separate Node processes with `UTC/en_US`, `Asia/Kolkata/te_IN` and `America/New_York/sv_SE` produced the same SHA-256 (`3beccb00c780ecfccc8442ee6ed9325c6d1e6fd9738b5a3043619095d0986c56`). Object-key IDs resolved. | Pass |
+
+**Boundary checks:** For EV4-12, 15–18, invalid or revoked inputs were also passed directly to the domain functions to test defensive handling. The release validator remains stricter: it blocks restricted sources, future records, invalid actions and unapproved versions before publication. Permitted display data in the domain test stayed intact. No restricted catalog was published. Empty results expose a gap code or exclusion reasons; catalog fallback and explanations were checked as data.
+
+**Verification:** Eight of nine initial policy checks failed before the fixes, and a later ID-key regression failed before the refactor. These were intentional red runs. [DB-028–DB-033](./edgecases.md#db-028--a-singleton-explanation-invented-a-position) record the results. The implementation passed 175 unit tests before the final refactor. Final run: **177 unit tests across 13 files and 4 Playwright smoke tests passed, 0 failed**. `npm run check` reported no errors, warnings or hints. `npm run build` produced two pages. `npm run validate` exited 0 with the expected pre-data message; it did not validate a production catalog.
 
 ## Phase 5 — Home and live expiry
 

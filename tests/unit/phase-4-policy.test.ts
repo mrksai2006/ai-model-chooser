@@ -16,6 +16,33 @@ function rank(catalog: Catalog) {
 }
 
 describe('Phase 4 pinned evidence and coverage', () => {
+  it('EV4-19/22: stable IDs that resemble object keys still resolve through JSON', () => {
+    const catalog = makeP4Catalog({ models: [{ id: 'constructor', scores: [score],
+      listings: [{ id: 'toString', evidenceIds: ['__proto__'] }] }] });
+    const index = buildHomeIndex(catalog);
+    expect(Object.keys(index.listings)).toEqual(['toString']);
+    expect(Object.keys(index.evidence)).toContain('__proto__');
+    expect(Object.keys(index.models)).toEqual(['constructor']);
+  });
+
+  it('EV4-02/13: no partial fits, unrelated results or unauthorized self-reports', () => {
+    const catalog = makeP4Catalog({
+      recipes: [
+        { taskId: 'coding', evaluationIds: ['x', 'y'], weights: { x: 70, y: 30 },
+          evidenceSelectionRule: 'independent-only-latest' },
+        { taskId: 'chat' },
+      ],
+      models: [
+        { id: 'other', scores: [{ evaluationId: 'eval-chat', value: 90 }], listings: [{ id: 'chat' }] },
+        { id: 'partial', scores: [{ evaluationId: 'x', value: 70 }], listings: [{ id: 'partial' }] },
+        { id: 'self', scores: [{ evaluationId: 'x', value: 50 },
+          { evaluationId: 'y', value: 99, sourceType: 'self-reported' }], listings: [{ id: 'self' }] },
+      ],
+    });
+    expect(rank(catalog).tasks.coding.views.free.exclusions).toEqual({ no_task_evidence: 3 });
+    expect(rank(catalog).tasks.chat.views.free.candidates[0].modelId).toBe('other');
+  });
+
   it('EV4-05/06: compares mixed units and cites only in-window runs; rejects overlaps', () => {
     const catalog = makeP4Catalog({
       recipes: [{ taskId: 'coding', evaluationIds: ['quality', 'time'],

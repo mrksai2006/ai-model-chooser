@@ -482,6 +482,14 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Expected / observed:** The build needed 15 rows in ranking order. The recommendation result had no coverage rows; the earlier import worksheet only assessed data readiness.
 - **Resolution:** Derive the review report from the same decisions as `HomeIndex`. The [F1 comparison](../tests/unit/phase-4-coverage.test.ts) passed for all 15 rows, including reserves.
 
+### DB-033 — Stable IDs collided with inherited object keys
+
+**P4.3 · Verified · EC-96, EC-99 · EV4-36**
+
+- **Reproduce:** Use `constructor`, `toString` and `__proto__` as model, listing and evidence IDs in a synthetic catalog.
+- **Expected / observed:** Every candidate reference should resolve. The listing lookup treated `toString` as already registered and returned an empty listing table.
+- **Resolution:** Build ID dictionaries without inherited keys and use `Object.fromEntries` for ordered output. The [regression](../tests/unit/phase-4-policy.test.ts) failed on `62a3579` and passed after the change.
+
 ### Recording a new case
 
 For each observed issue, copy the template below and assign the next `DB-###` ID. Link the relevant `EC-##` case when an anticipated behavior fails. Keep resolved entries with their regression evidence so later sessions can verify the fix.

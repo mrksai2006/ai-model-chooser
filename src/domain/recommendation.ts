@@ -14,9 +14,8 @@ import { DAY_MS, isCurrent, REVIEW_LIMITS_DAYS } from './expiry.ts';
 import { compareStableIds } from './stable-order.ts';
 import {
   areWeightsValid,
-  relativePosition,
   scoreComparableGroup,
-  type SignalDirection,
+  type ScoredModel,
 } from './task-fit.ts';
 
 export const TASK_IDS = [
@@ -716,19 +715,65 @@ function createEmptyTask(taskId: string, selected: TaskRecipe[]): TaskResult {
 }
 
 function sortedRecord<T>(record: Readonly<Record<string, T>>): Record<string, T> {
-  const result: Record<string, T> = {};
-  for (const key of Object.keys(record).sort(compareStableIds)) {
-    result[key] = record[key];
+  return Object.fromEntries(Object.keys(record).sort(compareStableIds).map((id) => [id, record[id]]));
+}
+
+interface CandidateInfo extends ScoredModel {
+  readonly whyId: string;
+  readonly outcome: GroupModelOutcome;
+}
+
+function rankOutcomes(usable: UsableRecipe, outcomes: ReadonlyMap<string, ModelOutcome>) {
+  const group = [...outcomes].filter(
+    (pair): pair is [string, GroupModelOutcome] => pair[1].kind === 'group',
+  );
+  if (!group.length) return { entries: [], positions: new Map<string, ReadonlyMap<string, number | null>>() };
+  const result = scoreComparableGroup({
+    modelIds: group.map(([id]) => id),
+    signals: usable.signals.map(({ evaluationId, benchmark, weight }) => {
+      const values: Record<string, number> = Object.create(null);
+      for (const [id, outcome] of group) {
+        const score = outcome.selectedScores.get(evaluationId);
+        if (score) values[id] = score.value;
+      }
+      return { signalId: evaluationId, direction: benchmark.direction, weight, values };
+    }),
+  });
+  if (!result.ok) {
+    throw new Error(`Invalid group for ${usable.recipe.id}: ${JSON.stringify(result.issues)}`);
   }
   return result;
 }
 
-interface CandidateInfo {
-  readonly modelId: string;
-  readonly taskFit: number | null;
-  readonly tied: boolean;
-  readonly whyId: string;
-  readonly outcome: GroupModelOutcome;
+function explainSelection(
+  usable: UsableRecipe,
+  outcome: GroupModelOutcome,
+  entry: ScoredModel,
+  scoring: ReturnType<typeof rankOutcomes>,
+): WhyExplanation {
+  const { id, version, taskId, explanation } = usable.recipe;
+  const positions = scoring.positions.get(entry.modelId);
+  const contributions = usable.signals.map(({ evaluationId, benchmark, weight }) => {
+    const score = outcome.selectedScores.get(evaluationId);
+    const position = positions?.get(evaluationId);
+    if (!score || position === undefined) throw new Error(`Missing ${evaluationId} for ${entry.modelId}`);
+    return {
+      signalId: evaluationId, evaluationId, scoreId: score.id, variant: score.variant,
+      value: score.value, metric: benchmark.metric, unit: benchmark.unit, position, weight,
+      sourceType: score.sourceType, evaluatedAt: score.evaluatedAt,
+      evidenceIds: [...score.evidenceIds].sort(compareStableIds),
+    };
+  });
+  return {
+    groupSize: scoring.entries.length,
+    taskFit: entry.taskFit,
+    tied: entry.tied,
+    recipe: { id, version, taskId },
+    contributions,
+    variants: [...new Set(contributions.map((c) => c.variant))].sort(compareStableIds),
+    caveat: explanation,
+    evidenceIds: [...new Set(contributions.flatMap((c) => c.evidenceIds))].sort(compareStableIds),
+  };
 }
 
 export function recommendCatalog(
@@ -744,10 +789,10 @@ export function recommendCatalog(
   const alternatives: Record<
     string,
     Record<string, Partial<Record<AccessView, Alternatives>>>
-  > = {};
-  const listings: Record<string, RecommendationListing> = {};
-  const reasons: Record<string, WhyExplanation> = {};
-  const evidence: Record<string, RecommendationEvidence> = {};
+  > = Object.create(null);
+  const listings: Record<string, RecommendationListing> = Object.create(null);
+  const reasons: Record<string, WhyExplanation> = Object.create(null);
+  const evidence: Record<string, RecommendationEvidence> = Object.create(null);
 
   const registerEvidence = (evidenceId: string): void => {
     if (evidence[evidenceId] !== undefined) return;
@@ -817,45 +862,8 @@ export function recommendCatalog(
       outcomes.set(model.id, evaluateModelOutcome(model, taskId, usable, data, nowMs));
     }
 
-    const groupModels = catalog.models.filter(
-      (model) => outcomes.get(model.id)?.kind === 'group',
-    );
-    const groupModelIds = groupModels.map((model) => model.id);
-
-    const valuesBySignal = new Map<string, Record<string, number>>();
-    for (const signal of usable.signals) {
-      const values: Record<string, number> = {};
-      for (const model of groupModels) {
-        const outcome = outcomes.get(model.id);
-        if (!outcome || outcome.kind !== 'group') continue;
-        const score = outcome.selectedScores.get(signal.evaluationId);
-        if (score) values[model.id] = score.value;
-      }
-      valuesBySignal.set(signal.evaluationId, values);
-    }
-
-    const scoringResult =
-      groupModels.length === 0
-        ? ({ ok: true, comparable: false, entries: [] } as const)
-        : scoreComparableGroup({
-            modelIds: groupModelIds,
-            signals: usable.signals.map((signal) => {
-              const values = valuesBySignal.get(signal.evaluationId) ?? {};
-              const direction: SignalDirection = signal.benchmark.direction;
-              return {
-                signalId: signal.evaluationId,
-                direction,
-                weight: signal.weight,
-                values,
-              };
-            }),
-          });
-
-    if (!scoringResult.ok) {
-      throw new Error(`Invalid group for ${usable.recipe.id}: ${JSON.stringify(scoringResult.issues)}`);
-    }
-
-    const gap: TaskResult['gap'] = groupModels.length ? null : {
+    const scoringResult = rankOutcomes(usable, outcomes);
+    const gap: TaskResult['gap'] = scoringResult.entries.length ? null : {
       code: 'no_eligible_models', recipeIds: [usable.recipe.id],
     };
 
@@ -864,76 +872,12 @@ export function recommendCatalog(
       const outcome = outcomes.get(entry.modelId);
       if (!outcome || outcome.kind !== 'group') continue;
 
-      const contributions: WhyContribution[] = [];
-      for (const signal of usable.signals) {
-        const score = outcome.selectedScores.get(signal.evaluationId);
-        const values = valuesBySignal.get(signal.evaluationId);
-        if (!score || !values) continue;
-        const otherValues = groupModelIds
-          .filter((modelId) => modelId !== entry.modelId)
-          .map((modelId) => values[modelId]);
-        const relative = relativePosition(
-          values[entry.modelId],
-          otherValues,
-          signal.benchmark.direction,
-        );
-        contributions.push({
-          signalId: signal.evaluationId,
-          evaluationId: signal.evaluationId,
-          scoreId: score.id,
-          variant: score.variant,
-          value: score.value,
-          metric: signal.benchmark.metric,
-          unit: signal.benchmark.unit,
-          position: relative.position,
-          weight: signal.weight,
-          sourceType: score.sourceType,
-          evaluatedAt: score.evaluatedAt,
-          evidenceIds: [...score.evidenceIds].sort(compareStableIds),
-        });
-      }
-
-      const evidenceIdSet = new Set<string>();
-      for (const contribution of contributions) {
-        for (const evidenceId of contribution.evidenceIds) evidenceIdSet.add(evidenceId);
-      }
-      const evidenceIds = [...evidenceIdSet].sort(compareStableIds);
-      const variants = [
-        ...new Set(contributions.map((contribution) => contribution.variant)),
-      ].sort(compareStableIds);
-
-      const whyId = [
-        taskId,
-        `${usable.recipe.id}@${usable.recipe.version}`,
-        entry.modelId,
-        ...contributions.map(
-          (contribution) => `${contribution.signalId}=${contribution.scoreId}`,
-        ),
-      ].join('|');
-
-      reasons[whyId] = {
-        groupSize: groupModelIds.length,
-        taskFit: entry.taskFit,
-        tied: entry.tied,
-        recipe: {
-          id: usable.recipe.id,
-          version: usable.recipe.version,
-          taskId,
-        },
-        contributions,
-        variants,
-        caveat: usable.recipe.explanation,
-        evidenceIds,
-      };
-      for (const evidenceId of evidenceIds) registerEvidence(evidenceId);
-
-      candidateInfos.push({
-        modelId: entry.modelId,
-        taskFit: entry.taskFit,
-        tied: entry.tied,
-        whyId,
-        outcome,
-      });
+      const reason = explainSelection(usable, outcome, entry, scoringResult);
+      // Each release selects a single recipe and set of scores per task/model pair.
+      const whyId = JSON.stringify([taskId, reason.recipe.id, reason.recipe.version, entry.modelId]);
+      reasons[whyId] = reason;
+      for (const evidenceId of reason.evidenceIds) registerEvidence(evidenceId);
+      candidateInfos.push({ ...entry, whyId, outcome });
     }
 
     const buildView = (access: AccessView): ViewResult => {
@@ -988,10 +932,7 @@ export function recommendCatalog(
         exclusions[reason] = counts.get(reason) ?? 0;
       }
 
-      const missingPicks = Math.max(
-        0,
-        MAX_PICKS - Math.min(MAX_PICKS, candidates.length),
-      );
+      const missingPicks = Math.max(0, MAX_PICKS - candidates.length);
       const shortfall: Shortfall | null =
         missingPicks > 0 ? { missingPicks, reasons: exclusions } : null;
 
@@ -1008,7 +949,7 @@ export function recommendCatalog(
       paid: buildView('paid'),
     };
 
-    const weights: Record<string, number> = {};
+    const weights: Record<string, number> = Object.create(null);
     for (const signal of usable.signals) {
       weights[signal.evaluationId] = signal.weight;
     }
@@ -1031,17 +972,13 @@ export function recommendCatalog(
       gap,
       taskId,
       recipe: usable.recipe,
-      group: scoringResult.entries.map((entry) => ({
-        modelId: entry.modelId,
-        taskFit: entry.taskFit,
-        tied: entry.tied,
-      })),
+      group: scoringResult.entries,
       methodology,
       views,
     };
   }
 
-  const models: Record<string, CatalogSummary> = {};
+  const models: Record<string, CatalogSummary> = Object.create(null);
   const orderedModels = [...catalog.models].sort((a, b) =>
     compareStableIds(a.id, b.id),
   );
