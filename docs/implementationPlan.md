@@ -68,10 +68,12 @@ The first working milestone is the **task-to-recommendation journey on Day 4**. 
 
 **Depends on:** P0.2 and Phase 2. **Output:** Local tools in `scripts/import/` and an initial reviewed set of records in `data/`.
 
-- [ ] **P3.1 — Build the manual path first.** Accept permitted CSV/JSON input, map exact releases to stable IDs, normalize declared units and UTC dates, and produce a proposed diff. Flag price jumps, changed free terms, identity conflicts, and missing variants. Exclude routers and unresolved aliases. Keep unidentified codenames Unrated. Require human review before promoting changes.
-- [ ] **P3.2 — Add optional source adapters.** Use OpenRouter Models and Hugging Face public metadata. Support OpenRouter Benchmarks only for permitted publishers with sufficient evidence and an optional local `OPENROUTER_API_KEY`. Respect rate limits and `Retry-After`, bound retries, and stop on authentication errors. Exercise adapters with recorded synthetic responses. Keep import commands separate from the site build.
+- [x] **P3.1 — Build the manual path first.** Accept permitted CSV/JSON input, map exact releases to stable IDs, normalize declared units and UTC dates, and produce a proposed diff. Flag price jumps, changed free terms, identity conflicts, and missing variants. Exclude routers and unresolved aliases. Keep unidentified codenames Unrated. Require human review before promoting changes.
+- [x] **P3.2 — Add optional source adapters.** Use OpenRouter Models and Hugging Face public metadata. Support OpenRouter Benchmarks only for permitted publishers with sufficient evidence and an optional local `OPENROUTER_API_KEY`. Respect rate limits and `Retry-After`, bound retries, and stop on authentication errors. Exercise adapters with recorded synthetic responses. Keep import commands separate from the site build.
 
 **Exit check:** Import a pilot model with two providers, inspect the diff, and repeat the import without creating duplicates. Simulate a timeout, invalid response, and missing key. Existing facts and check dates must remain intact. The manual path works independently.
+
+**Verified 2026-12-17, re-run 2026-12-18 (EV3-01–EV3-30):** [Import and review tools](../scripts/import/cli.ts) and the [Phase 3 acceptance run](./evals.md#phase-3-acceptance-run) recorded 30 passed, 0 failed, 0 blocked. On Node.js 24.24.0, `npm run check` reported 0 errors, 134 unit tests and 4 browser tests passed, and the static build generated 2 pages without provider keys. [DB-021–DB-026](./edgecases.md#db-021--unknown-sections-and-malformed-mappings-looked-like-clean-imports) record the fixes. `npm run validate` still exits 1 because no production catalog is committed: the import path is verified while the reviewed launch records remain pending [O03](./decisions.md#8-items-to-resolve). Next: Phase 4 against fixtures while the data review lane continues.
 
 #### Data review lane — Days 2 to 6
 
