@@ -107,17 +107,35 @@ function decimalValue(value: number): DecimalValue | null {
   return { numerator: digits * 10n ** BigInt(-scale), scale: 0 };
 }
 
+function scaleDecimals(values: readonly DecimalValue[]): {
+  readonly scale: number;
+  readonly numerators: readonly bigint[];
+} {
+  const scale = values.reduce((max, value) => Math.max(max, value.scale), 0);
+  return {
+    scale,
+    numerators: values.map((value) =>
+      value.numerator * 10n ** BigInt(scale - value.scale)),
+  };
+}
+
+function createFitConverter(denominator: bigint): (numerator: bigint) => number {
+  // Reduce oversized integers before Number conversion; direct conversion can yield
+  // Infinity / Infinity for otherwise valid, extremely small decimal weights.
+  const excessDigits = denominator.toString().length - 15;
+  const divisor = excessDigits > 0 ? 10n ** BigInt(excessDigits) : 1n;
+  const numericDenominator = Number(denominator / divisor);
+  return (numerator) => Number(numerator / divisor) / numericDenominator;
+}
+
 function weightsTotalIsHundred(values: readonly DecimalValue[]): boolean {
   if (values.length === 0) return false;
-  const maxScale = values.reduce((max, value) => Math.max(max, value.scale), 0);
-  let total = 0n;
-  for (const value of values) {
-    total += value.numerator * 10n ** BigInt(maxScale - value.scale);
-  }
-  const target = 100n * 10n ** BigInt(maxScale);
+  const { scale, numerators } = scaleDecimals(values);
+  const total = numerators.reduce((sum, numerator) => sum + numerator, 0n);
+  const target = 100n * 10n ** BigInt(scale);
   const difference = total >= target ? total - target : target - total;
   // Allow only binary floating-point noise (at most 1e-9), never a 0.01 gap.
-  const tolerance = 10n ** BigInt(maxScale) / 1_000_000_000n;
+  const tolerance = 10n ** BigInt(scale) / 1_000_000_000n;
   return difference <= tolerance;
 }
 
@@ -244,10 +262,10 @@ export function scoreComparableGroup(group: ComparableGroup): TaskFitResult {
   }
 
   weights.sort((a, b) => compareStableIds(a.signal.signalId, b.signal.signalId));
-  const maxScale = weights.reduce((max, item) => Math.max(max, item.decimal.scale), 0);
-  const scaledWeights = weights.map((item) => ({
+  const { numerators: scaledNumerators } = scaleDecimals(weights.map((item) => item.decimal));
+  const scaledWeights = weights.map((item, index) => ({
     signal: item.signal,
-    weight: item.decimal.numerator * 10n ** BigInt(maxScale - item.decimal.scale),
+    weight: scaledNumerators[index],
   }));
   const totalScaledWeight = scaledWeights.reduce((sum, item) => sum + item.weight, 0n);
 
@@ -269,17 +287,9 @@ export function scoreComparableGroup(group: ComparableGroup): TaskFitResult {
   }
 
   const denominator = 2n * BigInt(modelIds.length - 1) * totalScaledWeight;
-  // Reduce oversized integers before Number conversion; direct conversion can yield
-  // Infinity / Infinity for otherwise valid, extremely small decimal weights.
-  const excessDigits = denominator.toString().length - 15;
-  const divisor = excessDigits > 0 ? 10n ** BigInt(excessDigits) : 1n;
-  const numericDenominator = Number(denominator / divisor);
-  const internal = modelIds
-    .map((modelId) => ({
-      modelId,
-      numerator: fitNumerators.get(modelId) ?? 0n,
-      taskFit: Number((fitNumerators.get(modelId) ?? 0n) / divisor) / numericDenominator,
-    }))
+  const toFit = createFitConverter(denominator);
+  const internal = [...fitNumerators]
+    .map(([modelId, numerator]) => ({ modelId, numerator, taskFit: toFit(numerator) }))
     .sort((a, b) => {
       if (a.numerator > b.numerator) return -1;
       if (a.numerator < b.numerator) return 1;

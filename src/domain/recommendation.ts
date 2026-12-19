@@ -399,6 +399,49 @@ type ScoreSelectionResult =
   | { readonly ok: true; readonly scores: ReadonlyMap<string, Score> }
   | { readonly ok: false; readonly reason: ExclusionReason };
 
+type SignalScoreSelection =
+  | { readonly ok: true; readonly score: Score }
+  | { readonly ok: false; readonly reason: ExclusionReason };
+
+function selectSignalScore(
+  model: Model,
+  usable: UsableRecipe,
+  signal: RecipeSignal,
+  scoresForModel: readonly Score[],
+  data: CatalogData,
+): SignalScoreSelection {
+  const pool = scoresForModel.filter((score) => score.benchmarkId === signal.benchmark.id);
+  if (!pool.length) return { ok: false, reason: 'no_task_evidence' };
+
+  const variants = pool.filter((score) => usable.variants.includes(score.variant) &&
+    model.supportedVariants.includes(score.variant) &&
+    signal.benchmark.variants.includes(score.variant));
+  if (!variants.length) return { ok: false, reason: 'variant_unavailable' };
+
+  const inWindow = variants.filter((score) => {
+    const time = utcMillis(score.evaluatedAt);
+    return usable.startMs <= time && time <= usable.endMs && time <= data.releaseAsOfMs &&
+      (usable.recipe.evidenceSelectionRule !== 'independent-only-latest' ||
+        score.sourceType === 'independent');
+  });
+  if (!inWindow.length) return { ok: false, reason: 'no_task_evidence' };
+
+  const runs = inWindow.filter((score) => scoreIsRankable(score, signal.benchmark, data));
+  if (!runs.length) return { ok: false, reason: 'no_rank_rights' };
+
+  const runIds = runs.flatMap((score) => score.runId ? [score.runId] : []);
+  if (new Set(runIds).size !== runIds.length) return { ok: false, reason: 'ambiguous_run' };
+
+  const independent = runs.filter((score) => score.sourceType === 'independent');
+  const preferred = independent.length ? independent : runs;
+  preferred.sort((a, b) => utcMillis(b.evaluatedAt) - utcMillis(a.evaluatedAt));
+  if (preferred.length > 1 &&
+      utcMillis(preferred[0].evaluatedAt) === utcMillis(preferred[1].evaluatedAt)) {
+    return { ok: false, reason: 'ambiguous_run' };
+  }
+  return { ok: true, score: preferred[0] };
+}
+
 function selectScoresForModel(
   model: Model,
   usable: UsableRecipe,
@@ -406,33 +449,11 @@ function selectScoresForModel(
 ): ScoreSelectionResult {
   const scoresForModel = data.scoresByModel.get(model.id) ?? [];
   const selected = new Map<string, Score>();
-
   for (const signal of usable.signals) {
-    const pool = scoresForModel.filter((score) => score.benchmarkId === signal.benchmark.id);
-    if (!pool.length) return { ok: false, reason: 'no_task_evidence' };
-    const variants = pool.filter((s) => usable.variants.includes(s.variant) &&
-      model.supportedVariants.includes(s.variant) && signal.benchmark.variants.includes(s.variant));
-    if (!variants.length) return { ok: false, reason: 'variant_unavailable' };
-    const inWindow = variants.filter((score) => {
-      const time = utcMillis(score.evaluatedAt);
-      return usable.startMs <= time && time <= usable.endMs && time <= data.releaseAsOfMs &&
-        (usable.recipe.evidenceSelectionRule !== 'independent-only-latest' ||
-          score.sourceType === 'independent');
-    });
-    if (!inWindow.length) return { ok: false, reason: 'no_task_evidence' };
-    const runs = inWindow.filter((s) => scoreIsRankable(s, signal.benchmark, data));
-    if (!runs.length) return { ok: false, reason: 'no_rank_rights' };
-    const ids = runs.flatMap((s) => s.runId ? [s.runId] : []);
-    if (new Set(ids).size !== ids.length) return { ok: false, reason: 'ambiguous_run' };
-    const independent = runs.filter((s) => s.sourceType === 'independent');
-    const preferred = independent.length ? independent : runs;
-    preferred.sort((a, b) => utcMillis(b.evaluatedAt) - utcMillis(a.evaluatedAt));
-    if (preferred.length > 1 && utcMillis(preferred[0].evaluatedAt) === utcMillis(preferred[1].evaluatedAt)) {
-      return { ok: false, reason: 'ambiguous_run' };
-    }
-    selected.set(signal.evaluationId, preferred[0]);
+    const selection = selectSignalScore(model, usable, signal, scoresForModel, data);
+    if (!selection.ok) return selection;
+    selected.set(signal.evaluationId, selection.score);
   }
-
   return { ok: true, scores: selected };
 }
 
@@ -563,15 +584,14 @@ type ListingRouteResult =
   | { readonly ok: true; readonly verifiedAtMs: number; readonly validUntilMs: number }
   | { readonly ok: false; readonly reason: RouteFailureReason };
 
-function evaluateListingRoute(
+function routeRequirementFailures(
   listing: Listing,
   model: Model,
   access: AccessView,
   usable: UsableRecipe,
   requiredVariants: readonly string[],
   data: CatalogData,
-  nowMs: number,
-): ListingRouteResult {
+): RouteFailureReason[] {
   const failures: RouteFailureReason[] = [];
   if (listing.status !== 'active' && listing.status !== 'beta') failures.push('lifecycle_ineligible');
   if (access === 'open' && !(model.weightsUrl && model.licenseName && model.licenseUrl &&
@@ -588,22 +608,24 @@ function evaluateListingRoute(
     : nonEmpty(listing.useUrl);
   if (!hasAction) failures.push('route_not_actionable');
 
-  if (
-    !usable.requiredCapabilities.every((capability) =>
-      listing.capabilities.includes(capability),
-    )
-  ) {
+  if (!usable.requiredCapabilities.every((capability) =>
+    listing.capabilities.includes(capability))) {
     failures.push('capability_missing');
   }
   if (!requiredVariants.every((variant) => listing.supportedVariants.includes(variant))) {
     failures.push('variant_unavailable');
   }
+  return failures;
+}
 
-  const verifiedAtMs = parseTimestamp(listing.offer.verifiedAt);
-  const reviewByMs = parseTimestamp(listing.offer.reviewBy);
-  if (verifiedAtMs === null || reviewByMs === null) {
-    return { ok: false, reason: 'expired_offer' };
-  }
+function routeDeadlineMs(
+  listing: Listing,
+  model: Model,
+  access: AccessView,
+  data: CatalogData,
+  verifiedAtMs: number,
+  reviewByMs: number,
+): number | null {
   const deadlines = [reviewByMs];
   for (const date of [listing.offer.expiresAt, listing.retiresAt, model.retiresAt]) {
     if (date !== undefined) deadlines.push(utcMillis(date));
@@ -611,19 +633,44 @@ function evaluateListingRoute(
   if (access === 'free') deadlines.push(verifiedAtMs + REVIEW_LIMITS_DAYS.freeOffer * DAY_MS);
   if (access === 'paid' && hasTokenPrice(listing)) {
     const checked = parseTimestamp(listing.offer.priceCheckedAt);
-    if (checked === null || checked > data.releaseAsOfMs) failures.push('expired_offer');
-    else deadlines.push(checked + REVIEW_LIMITS_DAYS.tokenPrice * DAY_MS);
+    if (checked === null || checked > data.releaseAsOfMs) return null;
+    deadlines.push(checked + REVIEW_LIMITS_DAYS.tokenPrice * DAY_MS);
   }
   if (access === 'open') {
     deadlines.push(verifiedAtMs + REVIEW_LIMITS_DAYS.selfHostAndLicense * DAY_MS);
     const reviews = openSourceDeadlines(listing, model, data);
-    if (reviews === null) failures.push('expired_offer');
-    else deadlines.push(...reviews);
+    if (reviews === null) return null;
+    deadlines.push(...reviews);
   }
-  const validUntilMs = Math.min(...deadlines);
-  if (!isCurrent(verifiedAtMs, validUntilMs, nowMs)) failures.push('expired_offer');
+
+  return Math.min(...deadlines);
+}
+
+function evaluateListingRoute(
+  listing: Listing,
+  model: Model,
+  access: AccessView,
+  usable: UsableRecipe,
+  requiredVariants: readonly string[],
+  data: CatalogData,
+  nowMs: number,
+): ListingRouteResult {
+  // Missing or malformed interval endpoints invalidate the offer before reason prioritization.
+  const verifiedAtMs = parseTimestamp(listing.offer.verifiedAt);
+  const reviewByMs = parseTimestamp(listing.offer.reviewBy);
+  if (verifiedAtMs === null || reviewByMs === null) {
+    return { ok: false, reason: 'expired_offer' };
+  }
+  const failures = routeRequirementFailures(
+    listing, model, access, usable, requiredVariants, data,
+  );
+  const validUntilMs = routeDeadlineMs(listing, model, access, data, verifiedAtMs, reviewByMs);
+  if (validUntilMs === null || !isCurrent(verifiedAtMs, validUntilMs, nowMs)) {
+    failures.push('expired_offer');
+  }
+
   const reason = ROUTE_FAILURE_PRIORITY.find((candidate) => failures.includes(candidate));
-  if (reason) return { ok: false, reason };
+  if (reason || validUntilMs === null) return { ok: false, reason: reason ?? 'expired_offer' };
   return { ok: true, verifiedAtMs, validUntilMs };
 }
 
