@@ -1,20 +1,35 @@
 ---
+import { buildHomeIndex } from '../build/home-index';
+import { loadProductionCatalog } from '../build/production-catalog';
 import { ROUTES } from '../build/routes';
 import { sitePath } from '../build/site-path';
-import PageIntro from '../components/PageIntro.astro';
+import RecommendationResults from '../components/RecommendationResults.astro';
 import { en } from '../i18n/en';
+import { home } from '../i18n/home';
 import SiteLayout from '../layouts/SiteLayout.astro';
+
+const catalog = loadProductionCatalog();
+const index = catalog.status === 'valid' ? buildHomeIndex(catalog.data) : null;
 ---
 
 <SiteLayout page="home">
-  <div class="grid items-center gap-8 md:grid-cols-[1.2fr_1fr]">
-    <PageIntro {...en.home} href={ROUTES.models.href} />
+  <div class="grid items-center gap-4 sm:grid-cols-[1fr_32%]">
+    <div>
+      <h1 class="max-w-2xl text-4xl font-bold tracking-[-0.05em] text-balance sm:text-5xl lg:text-6xl">
+        {en.home.heading}
+      </h1>
+      <p class="mt-4 text-lg text-muted">{home.intro}</p>
+      <a href={ROUTES.models.href} class="mt-3 inline-block font-semibold text-accent underline underline-offset-4">
+        {en.home.action}
+      </a>
+    </div>
     <img
-      class="mx-auto w-full max-w-xs md:max-w-md"
+      class="mx-auto hidden w-full max-w-xs sm:block"
       src={sitePath('chooser.svg')}
       width="480"
       height="400"
       alt=""
     />
   </div>
+  <RecommendationResults index={index} />
 </SiteLayout>

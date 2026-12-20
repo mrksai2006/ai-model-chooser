@@ -11,6 +11,7 @@ import type {
 } from './catalog.ts';
 import { utcMillis } from './catalog-schema.ts';
 import { DAY_MS, isCurrent, REVIEW_LIMITS_DAYS } from './expiry.ts';
+import { ACCESS_VIEWS, MAX_PICKS, TASK_IDS } from './home-picks.ts';
 import { compareStableIds } from './stable-order.ts';
 import {
   areWeightsValid,
@@ -18,15 +19,7 @@ import {
   type ScoredModel,
 } from './task-fit.ts';
 
-export const TASK_IDS = [
-  'writing-resume',
-  'coding',
-  'reasoning-study',
-  'chat',
-  'vision',
-] as const;
-export const ACCESS_VIEWS = ['free', 'open', 'paid'] as const;
-export const MAX_PICKS = 3;
+export { ACCESS_VIEWS, MAX_PICKS, TASK_IDS };
 
 export type TaskId = (typeof TASK_IDS)[number];
 export type AccessView = (typeof ACCESS_VIEWS)[number];
@@ -51,6 +44,10 @@ export interface WhyContribution {
   readonly signalId: string;
   readonly evaluationId: string;
   readonly scoreId: string;
+  readonly runId: string;
+  readonly benchmark: string;
+  readonly version: string;
+  readonly protocol: string;
   readonly variant: string;
   readonly value: number;
   readonly position: number | null;
@@ -133,6 +130,8 @@ export interface TaskResult {
 }
 
 export interface CatalogSummary {
+  readonly selfHost?: Pick<Model, 'licenseName' | 'licenseUrl' | 'licenseCategory' |
+    'weightsUrl' | 'selfHostDifficulty' | 'evidenceIds'>;
   readonly modelId: string;
   readonly name: string;
   readonly slug: string;
@@ -141,6 +140,9 @@ export interface CatalogSummary {
 }
 
 export interface RecommendationListing {
+  readonly hosting: Listing['hosting'];
+  readonly signupRequired: boolean;
+  readonly trainingPolicy: Listing['trainingPolicy'];
   readonly providerId: string;
   readonly status: Listing['status'];
   readonly useUrl: string | null;
@@ -152,7 +154,7 @@ export interface RecommendationListing {
   readonly currency: string | null;
   readonly priceCheckedAt: string | null;
   readonly provider: string;
-  readonly route: string;
+  readonly route: Listing['accessMethod'];
   readonly terms: string | null;
   readonly limit: string;
   readonly verifiedAt: string;
@@ -827,6 +829,8 @@ function explainSelection(
     if (!score || position === undefined) throw new Error(`Missing ${evaluationId} for ${entry.modelId}`);
     return {
       signalId: evaluationId, evaluationId, scoreId: score.id, variant: score.variant,
+      runId: score.runId ?? score.id, benchmark: benchmark.name,
+      version: benchmark.version, protocol: benchmark.protocol,
       value: score.value, metric: benchmark.metric, unit: benchmark.unit, position, weight,
       sourceType: score.sourceType, evaluatedAt: score.evaluatedAt,
       evidenceIds: [...score.evidenceIds].sort(compareStableIds),
@@ -861,6 +865,7 @@ export function recommendCatalog(
   const listings: Record<string, RecommendationListing> = Object.create(null);
   const reasons: Record<string, WhyExplanation> = Object.create(null);
   const evidence: Record<string, RecommendationEvidence> = Object.create(null);
+  const openModels = new Set<string>();
 
   const registerEvidence = (evidenceId: string): void => {
     if (evidence[evidenceId] !== undefined) return;
@@ -878,6 +883,9 @@ export function recommendCatalog(
     if (listings[listing.id] !== undefined) return;
     const provider = data.providersById.get(listing.providerId);
     listings[listing.id] = {
+      hosting: listing.hosting,
+      signupRequired: listing.signupRequired,
+      trainingPolicy: listing.trainingPolicy,
       providerId: listing.providerId,
       status: listing.status,
       useUrl: listing.useUrl ?? null,
@@ -958,6 +966,7 @@ export function recommendCatalog(
           listingIds.push(eligible.listing.id);
           registerListing(eligible.listing, eligible.validUntilMs);
         }
+        if (access === 'open') openModels.add(candidate.modelId);
         candidates.push({
           modelId: candidate.modelId,
           taskFit: candidate.taskFit,
@@ -1051,7 +1060,15 @@ export function recommendCatalog(
     compareStableIds(a.id, b.id),
   );
   for (const model of orderedModels) {
+    const selfHost = openModels.has(model.id) ? {
+      licenseName: model.licenseName, licenseUrl: model.licenseUrl,
+      licenseCategory: model.licenseCategory, weightsUrl: model.weightsUrl,
+      selfHostDifficulty: model.selfHostDifficulty,
+      evidenceIds: [...model.evidenceIds].sort(compareStableIds),
+    } : undefined;
+    selfHost?.evidenceIds.forEach(registerEvidence);
     models[model.id] = {
+      selfHost,
       modelId: model.id,
       name: model.name,
       slug: model.slug,

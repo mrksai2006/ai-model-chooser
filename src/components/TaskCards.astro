@@ -1,0 +1,35 @@
+---
+import { TASK_IDS } from '../domain/home-picks';
+import { en } from '../i18n/en';
+import { home } from '../i18n/home';
+
+const icons = {
+  'writing-resume': ['bg-violet-100', 'M4 16 16 4a3 3 0 0 1 4 4L8 20l-5 1z M14 6l4 4 M13 21h8'],
+  coding: ['bg-emerald-100', 'm7 7-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16'],
+  'reasoning-study': ['bg-amber-100', 'M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1z M12 6v14'],
+  chat: ['bg-rose-100', 'M8 19l-5 3V7q0-4 4-4h10q4 0 4 4v8q0 4-4 4z M8 9h8 M8 13h5'],
+  vision: ['bg-sky-100', 'M3 3h18v18H3z M3 17l5-5 4 4 4-5 5 6 M10 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0'],
+};
+---
+
+<h2 class="mt-8 text-2xl font-bold tracking-tight">{home.choose}</h2>
+<div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+  {TASK_IDS.map(task => (
+    <a href={`#${task}-free`} data-task={task} aria-label={en.tasks[task]}
+      class="group relative flex items-center gap-3 rounded-2xl border border-line bg-white p-4
+        hover:border-accent aria-[current=true]:border-accent aria-[current=true]:ring-1
+        aria-[current=true]:ring-accent lg:block">
+      <span class:list={['inline-flex rounded-xl p-2', icons[task][0]]}>
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+          <path d={icons[task][1]} />
+        </svg>
+      </span>
+      <span class="mr-4 block lg:mt-4 lg:mr-0">
+        <strong class="block group-hover:text-accent">{en.tasks[task]}</strong>
+        <span class="mt-1 block text-sm text-muted">{home.hints[task]}</span>
+      </span>
+      <span aria-hidden="true" class="absolute right-4 text-xl text-accent lg:top-5">→</span>
+    </a>
+  ))}
+</div>

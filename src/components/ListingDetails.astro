@@ -1,0 +1,59 @@
+---
+import type { HomeIndex } from '../build/home-index';
+import { day, home, price, timestamp } from '../i18n/home';
+import Citations from './Citations.astro';
+
+interface Props { listingId: string; modelId: string; index: HomeIndex }
+const { listingId, modelId, index } = Astro.props;
+const listing = index.listings[listingId];
+const local = listing.route === 'local' ? index.models[modelId].selfHost : undefined;
+const evidenceIds = new Set([...listing.evidenceIds, ...(local?.evidenceIds ?? [])]);
+const action = 'inline-block rounded-lg bg-accent px-4 py-2.5 font-semibold text-white hover:bg-ink';
+---
+
+<div data-listing={listingId} class="mt-3 space-y-3 text-sm leading-relaxed">
+  <div>
+    <p class="font-semibold">{listing.provider}</p>
+    <p class="text-muted">
+      {home.routes[listing.route]} · {home.hosting[listing.hosting]}
+      {listing.status === 'beta' && ` · ${home.beta}`}
+    </p>
+  </div>
+  <p class="rounded-lg bg-paper p-3"><strong>{home.limit}: </strong>{listing.limit}</p>
+  <div>
+    {listing.route !== 'local' && listing.freeSubtype && <p>{home.free[listing.freeSubtype]}</p>}
+    {listing.billingType !== 'free' && <strong>{home.charges}</strong>}
+    {listing.terms && <p>{listing.terms}</p>}
+    {listing.priceCheckedAt && (
+      <div>
+        <p>{home.input}: {price(listing.inputPerMillion, listing.currency)} {home.tokenUnit}</p>
+        <p>{home.output}: {price(listing.outputPerMillion, listing.currency)} {home.tokenUnit}</p>
+        <p>{home.pricesChecked} <time datetime={listing.priceCheckedAt}>{day(listing.priceCheckedAt)}</time></p>
+      </div>
+    )}
+    {local && (
+      <div>
+        <p><a class="text-accent underline" href={local.licenseUrl}>{local.licenseName}</a> · {local.licenseCategory}</p>
+        <p>{home.difficulty}: {local.selfHostDifficulty}</p>
+        <p>{home.hardware}</p>
+      </div>
+    )}
+    <p>{home.signup}: {listing.signupRequired ? home.yesNo.yes : home.yesNo.no}</p>
+    <p>{home.training}: {home.yesNo[listing.trainingPolicy]}</p>
+  </div>
+  <div class="text-muted">
+    <p>{home.checked} <time datetime={listing.verifiedAt}>{day(listing.verifiedAt)}</time></p>
+    <p>{home.cutoff} <time datetime={listing.validUntil}>{timestamp(listing.validUntil)}</time></p>
+    <Citations sources={[...evidenceIds].map(id => index.evidence[id])} />
+  </div>
+  {listing.hosting === 'cloud' && <p class="rounded-lg bg-amber-50 p-3 text-amber-950">{home.warning}</p>}
+  {local ? (
+    <details>
+      <summary class:list={[action, 'cursor-pointer']} data-action>{home.setup}</summary>
+      <ol class="my-2 list-decimal pl-5">{listing.setupSteps.map(step => <li>{step}</li>)}</ol>
+      <a href={local.weightsUrl} class="text-accent underline">{home.weights}</a>
+    </details>
+  ) : (
+    <a class={action} href={listing.useUrl} data-action>{home.try}</a>
+  )}
+</div>

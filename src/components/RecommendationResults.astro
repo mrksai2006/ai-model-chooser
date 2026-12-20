@@ -1,0 +1,98 @@
+---
+import type { HomeIndex } from '../build/home-index';
+import { ROUTES } from '../build/routes';
+import { ACCESS_VIEWS, MAX_PICKS, TASK_IDS } from '../domain/home-picks';
+import { en } from '../i18n/en';
+import { home, pickCount, timestamp } from '../i18n/home';
+import ListingDetails from './ListingDetails.astro';
+import TaskCards from './TaskCards.astro';
+import WhyPick from './WhyPick.astro';
+
+interface Props { index: HomeIndex | null }
+const { index } = Astro.props;
+const views = TASK_IDS.flatMap(task => ACCESS_VIEWS.map(access => ({
+  task, access, entries: index?.views[task][access] ?? [],
+  gap: index?.gaps[task], counts: index?.exclusions[task][access] ?? {},
+})));
+
+// Keep one inert copy only for providers and explanations absent from the initial HTML.
+const spareRoutes = new Map<string, string>();
+const spareReasons = new Set<string>();
+for (const { entries } of views) {
+  for (const entry of entries) {
+    spareReasons.add(entry.whyId);
+    for (const id of entry.listingIds) spareRoutes.set(id, entry.modelId);
+  }
+}
+for (const { entries } of views) {
+  for (const entry of entries.slice(0, MAX_PICKS)) {
+    spareRoutes.delete(entry.listingIds[0]);
+    spareReasons.delete(entry.whyId);
+  }
+}
+const exclusions: Record<string, string> = home.exclusions;
+---
+
+<div data-recommendations>
+  <TaskCards />
+  {!index && <p class="mt-6 text-muted">{home.pending}</p>}
+  <p role="status" aria-atomic="true" class="sr-only"></p>
+  {views.map(({ task, access, entries, counts, gap }) => (
+    <section id={`${task}-${access}`} class="mt-10 scroll-mt-6 border-t border-line pt-6" data-results>
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <h2 tabindex="-1" class="text-2xl font-bold tracking-tight">
+          {en.tasks[task]} · {home.access[access]}
+        </h2>
+        <div role="group" aria-label={home.accessLabel} class="flex rounded-xl border border-line bg-white p-1">
+          {ACCESS_VIEWS.map(option => (
+            <a href={`#${task}-${option}`} aria-current={option === access ? 'true' : undefined}
+              class="rounded-lg px-4 py-2 font-semibold hover:underline aria-[current=true]:bg-accent aria-[current=true]:text-white">
+              {home.access[option]}
+            </a>
+          ))}
+        </div>
+      </div>
+      {index && (
+        <p class="mt-3 text-sm text-muted">
+          <span data-count>{pickCount(Math.min(entries.length, MAX_PICKS))}</span>
+          · {home.snapshot}: <time datetime={index.asOf}>{timestamp(index.asOf)}</time>
+        </p>
+      )}
+      <div class="mt-4 grid items-start gap-4 lg:grid-cols-3">
+        {index && entries.map(({ modelId, whyId, listingIds }, rank) => (
+          <article hidden={rank >= MAX_PICKS} data-model={modelId} data-task-fit={index.reasons[whyId].taskFit}
+            class="min-w-0 rounded-2xl border border-line bg-white p-5 wrap-anywhere">
+            <h3 class="text-xl font-semibold">{index.models[modelId].name}</h3>
+            {index.models[modelId].lifecycle === 'beta' && <p>{home.beta}</p>}
+            {index.reasons[whyId].tied && <p>{home.tied}</p>}
+            {index.reasons[whyId].groupSize === 1 && <p>{home.singleton}</p>}
+            {rank < MAX_PICKS && <ListingDetails listingId={listingIds[0]} modelId={modelId} index={index} />}
+            {rank < MAX_PICKS && <WhyPick whyId={whyId} index={index} />}
+          </article>
+        ))}
+      </div>
+      <div class="mt-4 rounded-xl border border-line bg-white p-5" hidden={entries.length >= MAX_PICKS} data-shortfall>
+        <p class="font-semibold">{!index ? home.pending : gap ? home.gaps[gap.code] : home.fewer}</p>
+        {Object.entries(counts).map(([reason, count]) => reason !== 'expired_offer' &&
+          <p class="mt-1 text-muted">{count} — {exclusions[reason]}</p>)}
+        <p class="mt-1 text-muted" hidden={!counts.expired_offer} data-expired>
+          <span>{counts.expired_offer ?? 0}</span> — {home.exclusions.expired_offer}
+        </p>
+        <a class="mt-3 inline-block font-semibold text-accent underline" href={ROUTES.models.href}>{home.browse}</a>
+      </div>
+    </section>
+  ))}
+  <template id="reserve-content">
+    {index && [...spareRoutes].map(([listingId, modelId]) => (
+      <ListingDetails listingId={listingId} modelId={modelId} index={index} />
+    ))}
+    {index && [...spareReasons].map(whyId => <WhyPick whyId={whyId} index={index} />)}
+  </template>
+  <div hidden id="home-index">{JSON.stringify(index)}</div>
+</div>
+
+<script>
+  import { watchRecommendations } from '../client/recommendations';
+  const root = document.querySelector<HTMLElement>('[data-recommendations]');
+  if (root) watchRecommendations(root);
+</script>

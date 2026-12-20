@@ -100,9 +100,9 @@ The maintainer works toward **approximately 25 canonical releases**, in small ba
 
 **Depends on:** Phases 1 and 4. **Output:** `src/pages/index.astro`, reusable recommendation components, and local browser behavior.
 
-- [ ] **P5.1 — Render the decision in HTML.** Add five task cards, Free/Open/Paid sections, a maximum of three distinct picks, and meaningful shortfall messages. Show provider, use route, limit, checked date, terms, signup requirement, privacy warning, and Try it or Setup steps. Build the expandable “Why” panel from the exact recipe and evidence used to rank the pick.
-- [ ] **P5.2 — Add local interaction.** Embed the compact `HomeIndex`. Implement Free-first task selection, direct fragments such as `#coding-open`, browser Back, focus movement, and result announcements. Retain anchor navigation and dated snapshot labels when JavaScript is disabled.
-- [ ] **P5.3 — Handle changes between releases.** Check time on load, selection, return to a visible tab, and the next cutoff. Clamp time to at least the release timestamp. Replace an expired listing with another eligible route for that model before promoting a reserve model. Refresh reasons, counts, and limits while preserving keyboard focus.
+- [x] **P5.1 — Render the decision in HTML.** Add five task cards, Free/Open/Paid sections, a maximum of three distinct picks, and meaningful shortfall messages. Show provider, use route, limit, checked date, terms, signup requirement, privacy warning, and Try it or Setup steps. Build the expandable “Why” panel from the exact recipe and evidence used to rank the pick.
+- [x] **P5.2 — Add local interaction.** Embed the compact `HomeIndex`. Implement Free-first task selection, direct fragments such as `#coding-open`, browser Back, focus movement, and result announcements. Retain anchor navigation and dated snapshot labels when JavaScript is disabled.
+- [x] **P5.3 — Handle changes between releases.** Check time on load, selection, return to a visible tab, and the next cutoff. Clamp time to at least the release timestamp. Replace an expired listing with another eligible route for that model before promoting a reserve model. Refresh reasons, counts, and limits while preserving keyboard focus.
 
 **Exit check:** With provider access blocked, exercise every task and view. Each selection shows usable results or a truthful explanation within 5 seconds and makes zero network requests. Verify the expiry scenario below with a controlled browser clock.
 
@@ -118,6 +118,8 @@ Use synthetic models in task order `A, B, C, D, E`. Model A has two compatible f
 | E's free route also expires | C, D, with an explanation for the missing third pick. |
 
 Reuse the scenario in the catalog and detail tests to catch disagreements between pages.
+
+**Verified 2026-12-20:** The [Phase 5 acceptance run](./evals.md#phase-5-acceptance-run) passed EV5-01–EV5-20 with isolated synthetic F1/F2 builds, the pre-data build, and a controlled browser clock. The throttled mobile run measured all 15 selections plus the empty result at or below 93 ms with zero selection-time network requests. Production data remains absent pending O03 review.
 
 ### Phase 6 — Complete catalog browsing and evidence pages
 

@@ -1,0 +1,25 @@
+---
+import type { HomeIndex } from '../build/home-index';
+import { day, home, number } from '../i18n/home';
+import Citations from './Citations.astro';
+
+interface Props { whyId: string; index: HomeIndex }
+const { whyId, index } = Astro.props;
+const reason = index.reasons[whyId];
+---
+
+<details data-why={whyId} class="mt-4 border-t border-line pt-3 text-sm">
+  <summary class="cursor-pointer py-1 font-semibold text-accent">{home.why}</summary>
+  <p class="mt-3">{reason.caveat}</p>
+  <p class="mt-1 text-muted">{home.proxy}</p>
+  {reason.contributions.map(item => (
+    <div class="mt-3 space-y-1 rounded-lg bg-paper p-3">
+      <p class="font-semibold">{item.benchmark} v{item.version} · {item.protocol}</p>
+      <p>{item.metric}: {number.format(item.value)} {item.unit} · {item.variant}</p>
+      <p>{home.weight}: {number.format(item.weight)}% · {home.source[item.sourceType]}</p>
+      <p>{home.run}: {item.runId} · <time datetime={item.evaluatedAt}>{day(item.evaluatedAt)}</time></p>
+      <Citations sources={item.evidenceIds.map(id => index.evidence[id])} />
+    </div>
+  ))}
+  <p class="mt-2 text-muted">{home.recipe}: {reason.recipe.id} v{reason.recipe.version}</p>
+</details>

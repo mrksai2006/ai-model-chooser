@@ -1,0 +1,16 @@
+---
+import type { HomeIndexEvidence } from '../build/home-index';
+import { day, home } from '../i18n/home';
+
+interface Props { sources: readonly HomeIndexEvidence[] }
+const { sources } = Astro.props;
+---
+
+<ul class="space-y-1 text-sm text-muted" aria-label={home.evidence}>
+  {sources.map(source => (
+    <li>
+      <a href={source.url} class="text-accent underline underline-offset-2">{source.label}</a>
+      · <time datetime={source.observedAt}>{day(source.observedAt)}</time>
+    </li>
+  ))}
+</ul>
