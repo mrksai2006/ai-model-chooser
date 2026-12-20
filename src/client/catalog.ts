@@ -36,6 +36,28 @@ import {
 import { catalog, modelCount } from '../i18n/catalog';
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
+const FILTER_INPUT_SELECTOR = 'input[type="checkbox"][data-catalog-filter]';
+
+type CatalogSelectionKey = Exclude<keyof CatalogFilterState, 'search' | 'sort'>;
+
+const FILTER_STATE_KEYS: Readonly<Record<string, CatalogSelectionKey>> = {
+  access: 'access',
+  'free-subtype': 'freeSubtypes',
+  'provider-tag': 'providerTags',
+  license: 'licenseCategories',
+  difficulty: 'difficulties',
+  capabilities: 'capabilities',
+  training: 'trainingPolicies',
+  provider: 'providers',
+  task: 'tasks',
+  rating: 'ratings',
+  lifecycle: 'lifecycles',
+  hosting: 'hostings',
+};
+
+function filterInputs(root: ParentNode): HTMLInputElement[] {
+  return Array.from(root.querySelectorAll<HTMLInputElement>(FILTER_INPUT_SELECTOR));
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -135,9 +157,7 @@ function readIndex(root: HTMLElement): CatalogIndex {
 }
 
 function checkedValues(root: HTMLElement, group: string): string[] {
-  return Array.from(root.querySelectorAll<HTMLInputElement>(
-    'input[type="checkbox"][data-catalog-filter]',
-  ))
+  return filterInputs(root)
     .filter(input => input.dataset.catalogFilter === group && input.checked)
     .map(input => input.value);
 }
@@ -220,23 +240,9 @@ export function watchCatalog(root: HTMLElement) {
   }
 
   function setControls(state: CatalogFilterState) {
-    for (const input of root.querySelectorAll<HTMLInputElement>(
-      'input[type="checkbox"][data-catalog-filter]',
-    )) {
-      const group = input.dataset.catalogFilter;
-      const selected = group === 'access' ? state.access
-        : group === 'free-subtype' ? state.freeSubtypes
-          : group === 'provider-tag' ? state.providerTags
-            : group === 'license' ? state.licenseCategories
-              : group === 'difficulty' ? state.difficulties
-                : group === 'capabilities' ? state.capabilities
-                  : group === 'training' ? state.trainingPolicies
-                    : group === 'provider' ? state.providers
-                      : group === 'task' ? state.tasks
-                        : group === 'rating' ? state.ratings
-                          : group === 'lifecycle' ? state.lifecycles
-                            : group === 'hosting' ? state.hostings
-                              : [];
+    for (const input of filterInputs(root)) {
+      const key = FILTER_STATE_KEYS[input.dataset.catalogFilter ?? ''];
+      const selected = key ? state[key] as readonly string[] : [];
       input.checked = selected.includes(input.value);
     }
     sort.value = state.sort;
@@ -337,9 +343,7 @@ export function watchCatalog(root: HTMLElement) {
 
   function resetFilters() {
     search.value = '';
-    for (const input of root.querySelectorAll<HTMLInputElement>('input[data-catalog-filter]')) {
-      input.checked = false;
-    }
+    for (const input of filterInputs(root)) input.checked = false;
     sort.value = 'name';
     if (location.hash) {
       history.replaceState(null, '', `${location.pathname}${location.search}`);

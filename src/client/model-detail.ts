@@ -37,6 +37,19 @@ function isDetailIndex(value: unknown): value is ModelDetailIndex {
     typeof interval.validUntil === 'string');
 }
 
+type AlternativeEntry = { readonly listingIds: readonly string[] };
+
+function alternativeIsCurrent(
+  entry: AlternativeEntry,
+  routeIntervals: ModelDetailIndex['routeIntervals'],
+  nowMs: number,
+): boolean {
+  return entry.listingIds.some(id => {
+    const interval = routeIntervals[id];
+    return interval != null && isCurrentOffer(interval, nowMs);
+  });
+}
+
 function readIndex(root: HTMLElement): ModelDetailIndex | null {
   const element = root.querySelector<HTMLScriptElement>('#model-detail-index');
   const payload = element?.textContent;
@@ -92,10 +105,9 @@ export function watchModelDetail(root: HTMLElement) {
       const selector = `[data-alternative-context="${context.taskId}-${context.access}"]`;
       const section = root.querySelector<HTMLElement>(selector);
       if (!section) continue;
-      const current = new Set(context.entries.filter(entry => entry.listingIds.some(id => {
-        const interval = index.routeIntervals[id];
-        return interval && isCurrentOffer(interval, nowMs);
-      })).map(entry => entry.modelId));
+      const current = new Set(context.entries
+        .filter(entry => alternativeIsCurrent(entry, index.routeIntervals, nowMs))
+        .map(entry => entry.modelId));
       const fallback = section.querySelector<HTMLElement>('[data-alternative-fallback]');
       const items = section.querySelectorAll<HTMLElement>('[data-alternative-model]');
       const focused = document.activeElement;

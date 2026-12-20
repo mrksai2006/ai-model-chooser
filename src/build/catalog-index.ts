@@ -70,12 +70,15 @@ export function buildCatalogIndex(
   ratings = recommendCatalog(catalog, { nowMs: utcMillis(catalog.release.asOf) }).models,
 ): CatalogIndex {
   const asOfMs = utcMillis(catalog.release.asOf);
-  const providers = new Map<string, Provider>();
-  for (const provider of catalog.providers) providers.set(provider.id, provider);
-  const evidenceById = new Map<string, Evidence>();
-  for (const evidence of catalog.evidence) evidenceById.set(evidence.id, evidence);
-  const sourcesById = new Map<string, Source>();
-  for (const source of catalog.sources) sourcesById.set(source.id, source);
+  const providers = new Map<string, Provider>(
+    catalog.providers.map(provider => [provider.id, provider]),
+  );
+  const evidenceById = new Map<string, Evidence>(
+    catalog.evidence.map(evidence => [evidence.id, evidence]),
+  );
+  const sourcesById = new Map<string, Source>(
+    catalog.sources.map(source => [source.id, source]),
+  );
   const policy: ListingPolicyData = {
     releaseAsOfMs: asOfMs,
     evidenceById,

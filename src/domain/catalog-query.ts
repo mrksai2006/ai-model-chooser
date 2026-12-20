@@ -135,17 +135,23 @@ export interface CatalogResult {
   readonly usedListingId: string | null;
 }
 
+// Exact reviewed names and aliases only; a shared substring does not identify a provider.
+const PROVIDER_FREE_TAGS = new Map<string, CatalogProviderTag>([
+  ['opencode', 'opencode'],
+  ['open code', 'opencode'],
+  ['openrouter', 'openrouter'],
+  ['open router', 'openrouter'],
+  ['nvidia', 'nvidia'],
+  ['google ai studio', 'google-ai-studio'],
+]);
+
 export function providerFreeTag(
   providerName: string,
   freeProvider: boolean,
 ): CatalogProviderTag | null {
   if (!freeProvider) return null;
   const name = providerName.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (name === 'opencode' || name === 'open code') return 'opencode';
-  if (name === 'openrouter' || name === 'open router') return 'openrouter';
-  if (name === 'nvidia') return 'nvidia';
-  if (name === 'google ai studio') return 'google-ai-studio';
-  return 'other';
+  return PROVIDER_FREE_TAGS.get(name) ?? 'other';
 }
 
 export function licenseGroupFor(
@@ -172,6 +178,12 @@ function normalizeCapability(value: string): string {
   return value.trim().toLowerCase().replace(/[_\s]+/g, '-');
 }
 
+const CAPABILITY_ALIASES: Readonly<Partial<Record<CatalogCapability, readonly string[]>>> = {
+  vision: ['vision', 'image-input', 'image-understanding'],
+  'tool-calling': ['tool-calling', 'tools', 'tool-use', 'function-calling'],
+  'structured-output': ['structured-output', 'structured-generation', 'json-mode'],
+};
+
 function matchesCapability(
   listing: CatalogListingIndex,
   capability: CatalogCapability,
@@ -183,23 +195,10 @@ function matchesCapability(
       listing.contextTokens >= LONG_CONTEXT_TOKENS;
   }
   if (capability === 'self-host') return listing.hosting === 'self-host';
-  if (capability === 'vision') {
-    return capabilities.has('vision') ||
-      capabilities.has('image-input') ||
-      capabilities.has('image-understanding');
-  }
-  if (capability === 'tool-calling') {
-    return capabilities.has('tool-calling') ||
-      capabilities.has('tools') ||
-      capabilities.has('tool-use') ||
-      capabilities.has('function-calling');
-  }
-  if (capability === 'structured-output') {
-    return capabilities.has('structured-output') ||
-      capabilities.has('structured-generation') ||
-      capabilities.has('json-mode');
-  }
-  return capabilities.has(capability);
+  const aliases = CAPABILITY_ALIASES[capability];
+  return aliases
+    ? aliases.some(alias => capabilities.has(alias))
+    : capabilities.has(capability);
 }
 
 function parseTime(value: string | null | undefined): number | null {
@@ -417,6 +416,77 @@ function withUsedFirst(
   return [used, ...ordered.filter(listing => listing.id !== used.id)];
 }
 
+interface PreparedResult {
+  readonly result: CatalogResult;
+  readonly value: number | string | null;
+}
+
+function hasListingFilters(filters: CatalogFilters): boolean {
+  return filters.access.length > 0 ||
+    filters.capabilities.length > 0 ||
+    filters.trainingPolicies.length > 0 ||
+    filters.providers.length > 0 ||
+    Boolean(
+      filters.freeSubtypes?.length ||
+      filters.providerTags?.length ||
+      filters.licenseCategories?.length ||
+      filters.difficulties?.length ||
+      filters.lifecycles?.length ||
+      filters.hostings?.length,
+    );
+}
+
+function modelMatchesSearch(model: CatalogModelIndex, query: string): boolean {
+  return [model.name, model.developer].some(field => normalizeSearch(field).includes(query));
+}
+
+function resultFor(
+  model: CatalogModelIndex,
+  listings: readonly CatalogListingIndex[],
+  used: CatalogListingIndex | null,
+): CatalogResult {
+  return {
+    model,
+    listings: withUsedFirst(listings, used),
+    usedListingId: used?.id ?? null,
+  };
+}
+
+function sortKeyFor(
+  sort: CatalogSort,
+  listings: readonly CatalogListingIndex[],
+  component: PriceComponent,
+  currency: string | null,
+): { used: CatalogListingIndex | null; value: number | string | null } {
+  if (sort === 'verified') {
+    const used = chooseVerifiedListing(listings);
+    return { used, value: used ? parseTime(used.verifiedAt) : null };
+  }
+  if (sort === 'context') {
+    const used = chooseContextListing(listings);
+    return { used, value: used?.contextTokens ?? null };
+  }
+  const used = choosePriceListing(listings, component, currency);
+  return { used, value: used ? tokenPrice(used, component)?.amount ?? null : null };
+}
+
+function compareByName(a: CatalogResult, b: CatalogResult): number {
+  return compareStableIds(a.model.name.toLowerCase(), b.model.name.toLowerCase()) ||
+    compareStableIds(a.model.id, b.model.id);
+}
+
+function compareBySortKey(a: PreparedResult, b: PreparedResult, sort: CatalogSort): number {
+  if (a.value === null && b.value !== null) return 1;
+  if (a.value !== null && b.value === null) return -1;
+  if (a.value !== null && b.value !== null) {
+    const comparison = sort === 'input-price' || sort === 'output-price'
+      ? compareDecimals(String(a.value), String(b.value))
+      : Number(b.value) - Number(a.value);
+    if (comparison !== 0) return comparison;
+  }
+  return compareStableIds(a.result.model.id, b.result.model.id);
+}
+
 export function queryCatalog(
   index: CatalogIndex,
   filters: CatalogFilters,
@@ -425,17 +495,7 @@ export function queryCatalog(
   const query = normalizeSearch(filters.search || '');
   const tasks = filters.tasks ?? [];
   const ratings = filters.ratings ?? [];
-  const hasListingFilters =
-    filters.access.length > 0 ||
-    filters.capabilities.length > 0 ||
-    filters.trainingPolicies.length > 0 ||
-    filters.providers.length > 0 ||
-    (filters.freeSubtypes?.length ?? 0) > 0 ||
-    (filters.providerTags?.length ?? 0) > 0 ||
-    (filters.licenseCategories?.length ?? 0) > 0 ||
-    (filters.difficulties?.length ?? 0) > 0 ||
-    (filters.lifecycles?.length ?? 0) > 0 ||
-    (filters.hostings?.length ?? 0) > 0;
+  const requiresQualifyingListing = hasListingFilters(filters);
   const effectiveNow = Number.isFinite(nowMs) ? nowMs : Date.parse(index.asOf);
 
   const results: CatalogResult[] = [];
@@ -444,40 +504,22 @@ export function queryCatalog(
     if (ratings.length > 0 && !ratings.includes(model.rating)) continue;
 
     // A provider-only search narrows the offers used for both display and sorting.
-    const providerOnly = query !== '' && ![model.name, model.developer].some(field =>
-      normalizeSearch(field).includes(query));
+    const providerOnly = query !== '' && !modelMatchesSearch(model, query);
     const qualifying = model.listings.filter(listing =>
       matchesListingFilters(model, listing, filters, effectiveNow) &&
       (!providerOnly || normalizeSearch(listing.provider).includes(query)));
-    if ((hasListingFilters || providerOnly) && qualifying.length === 0) continue;
+    if ((requiresQualifyingListing || providerOnly) && qualifying.length === 0) continue;
 
     // With only model-level filters, keep a model readable even when it has no
     // currently usable route. Listing-level filters require a qualifying route.
-    results.push({
-      model,
-      listings: qualifying,
-      usedListingId: null,
-    });
+    results.push({ model, listings: qualifying, usedListingId: null });
   }
 
   const sort = filters.sort;
   if (sort === 'name') {
     return results
-      .map((result) => {
-        const used = preferredListing(result.listings);
-        return {
-          model: result.model,
-          listings: withUsedFirst(result.listings, used),
-          usedListingId: used?.id ?? null,
-        };
-      })
-      .sort((a, b) => {
-        const byName = compareStableIds(
-          a.model.name.toLowerCase(),
-          b.model.name.toLowerCase(),
-        );
-        return byName || compareStableIds(a.model.id, b.model.id);
-      });
+      .map(result => resultFor(result.model, result.listings, preferredListing(result.listings)))
+      .sort(compareByName);
   }
 
   const component: PriceComponent = sort === 'input-price' ? 'input' : 'output';
@@ -485,46 +527,10 @@ export function queryCatalog(
     ? dominantCurrency(results, component)
     : null;
 
-  const prepared = results.map((result) => {
-    const qualifying = result.listings;
-    let used: CatalogListingIndex | null = null;
-    let value: number | string | null = null;
-    if (sort === 'verified') {
-      used = chooseVerifiedListing(qualifying);
-      if (used) value = parseTime(used.verifiedAt);
-    } else if (sort === 'context') {
-      used = chooseContextListing(qualifying);
-      if (used) value = used.contextTokens;
-    } else {
-      used = choosePriceListing(qualifying, component, currency);
-      if (used) value = tokenPrice(used, component)?.amount ?? null;
-    }
-    return {
-      model: result.model,
-      listings: withUsedFirst(result.listings, used),
-      usedListingId: used?.id ?? null,
-      value,
-    };
+  const prepared: PreparedResult[] = results.map((result) => {
+    const { used, value } = sortKeyFor(sort, result.listings, component, currency);
+    return { result: resultFor(result.model, result.listings, used), value };
   });
-
-  prepared.sort((a, b) => {
-    if (a.value === null && b.value !== null) return 1;
-    if (a.value !== null && b.value === null) return -1;
-    if (a.value !== null && b.value !== null) {
-      let comparison = 0;
-      if (sort === 'input-price' || sort === 'output-price') {
-        comparison = compareDecimals(String(a.value), String(b.value));
-      } else {
-        comparison = Number(b.value) - Number(a.value);
-      }
-      if (comparison !== 0) return comparison;
-    }
-    return compareStableIds(a.model.id, b.model.id);
-  });
-
-  return prepared.map(({ model, listings, usedListingId }) => ({
-    model,
-    listings,
-    usedListingId,
-  }));
+  prepared.sort((a, b) => compareBySortKey(a, b, sort));
+  return prepared.map(item => item.result);
 }

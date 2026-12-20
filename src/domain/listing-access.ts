@@ -102,29 +102,34 @@ export function isModelRetired(model: Model, nowMs: number): boolean {
   return retiresAtMs !== null && retiresAtMs <= nowMs;
 }
 
+function reviewedSourceDeadline(
+  sourceId: string,
+  data: ListingPolicyData,
+  limitMs: number,
+): number | null {
+  const source = data.sourcesById.get(sourceId);
+  if (!source) return null;
+  const reviewedAtMs = parseTimestamp(source.reviewedAt);
+  return reviewedAtMs === null ? null : reviewedAtMs + limitMs;
+}
+
 export function openSourceDeadlines(
   listing: Listing,
   model: Model,
   data: ListingPolicyData,
 ): number[] | null {
-  const deadlines: number[] = [];
   const selfHostLimitMs = REVIEW_LIMITS_DAYS.selfHostAndLicense * DAY_MS;
-
-  const offerSource = data.sourcesById.get(listing.offer.sourceId);
-  if (!offerSource) return null;
-  const offerReviewedAtMs = parseTimestamp(offerSource.reviewedAt);
-  if (offerReviewedAtMs === null) return null;
-  deadlines.push(offerReviewedAtMs + selfHostLimitMs);
+  const offerDeadline = reviewedSourceDeadline(listing.offer.sourceId, data, selfHostLimitMs);
+  if (offerDeadline === null) return null;
+  const deadlines = [offerDeadline];
 
   for (const evidenceId of model.evidenceIds) {
     const evidence = data.evidenceById.get(evidenceId);
     if (!evidence) return null;
     if (!evidence.fields.some((field) => OPEN_CLAIM_FIELD_SET.has(field))) continue;
-    const source = data.sourcesById.get(evidence.sourceId);
-    if (!source) return null;
-    const reviewedAtMs = parseTimestamp(source.reviewedAt);
-    if (reviewedAtMs === null) return null;
-    deadlines.push(reviewedAtMs + selfHostLimitMs);
+    const deadline = reviewedSourceDeadline(evidence.sourceId, data, selfHostLimitMs);
+    if (deadline === null) return null;
+    deadlines.push(deadline);
   }
 
   return deadlines;
