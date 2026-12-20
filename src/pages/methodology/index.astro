@@ -1,0 +1,191 @@
+---
+import { buildMethodology } from '../../build/methodology';
+import { loadProductionCatalog } from '../../build/production-catalog';
+import { PAGE_ROUTES, ROUTES } from '../../build/routes';
+import { en } from '../../i18n/en';
+import { day, number } from '../../i18n/home';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+
+const loaded = loadProductionCatalog();
+const methodology = loaded.status === 'valid' ? buildMethodology(loaded.data) : null;
+
+function gapCopy(code: 'invalid_recipe' | 'no_approved_recipe' | 'no_eligible_models'): string {
+  if (code === 'no_approved_recipe') {
+    return 'No approved comparison recipe is selected for this task in this release. No weights or rankings are shown.';
+  }
+  if (code === 'invalid_recipe') {
+    return 'The selected recipe for this task needs further review before weights can be used. No weights or rankings are shown.';
+  }
+  return 'The selected recipe is valid, but no model had eligible evidence for this task in this release.';
+}
+---
+
+<SiteLayout page="methodology">
+  <div class="max-w-4xl space-y-8">
+    <header>
+      <h1 class="text-4xl font-bold tracking-[-0.04em] sm:text-5xl">{en.methodology.heading}</h1>
+      <p class="mt-3 text-lg text-muted">
+        How the current release selects recipes, weighs permitted evidence, applies review limits,
+        and attributes sources.
+      </p>
+    </header>
+
+    {methodology ? (
+      <>
+        <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+          <h2 class="text-xl font-bold tracking-tight">Release and versions</h2>
+          <p class="mt-2">
+            Release: <strong>{methodology.releaseId}</strong>
+            {' · '}Dated snapshot <time datetime={methodology.asOf}>{day(methodology.asOf)}</time>
+            {' · '}Schema {methodology.schemaVersion}
+            {' · '}Methodology version <strong>{methodology.methodologyVersion}</strong>
+          </p>
+          <p class="mt-1 text-muted">
+            This release covers {methodology.counts.models} model releases,
+            {' '}{methodology.counts.listings} listings,
+            {' '}{methodology.counts.scores} reviewed scores, and
+            {' '}{methodology.counts.sources} sources.
+          </p>
+        </section>
+
+        <section class="space-y-4">
+          <h2 class="text-2xl font-bold tracking-tight">Task recipes, weights, and proxy limitations</h2>
+          <p class="text-sm text-muted">
+            Each task uses only the recipe selected by this release. Weights and caveats below come
+            from those selected recipes and match the explanations on Home.
+          </p>
+          {methodology.tasks.map(task => (
+            <article data-methodology-task={task.taskId} class="rounded-2xl border border-line bg-white p-5 text-sm">
+              <h3 class="text-lg font-bold">
+                {en.tasks[task.taskId as keyof typeof en.tasks] ?? task.taskId}
+              </h3>
+              {task.methodology ? (
+                <div class="mt-2 space-y-2">
+                  <p>
+                    Selected recipe: <strong>{task.methodology.recipeId}</strong> v{task.methodology.recipeVersion}
+                  </p>
+                  <p><strong>Caveat and proxy limitation:</strong> {task.methodology.caveat}</p>
+                  <p><strong>Evidence selection rule:</strong> {task.methodology.evidenceSelectionRule}</p>
+                  <p>
+                    <strong>Date window:</strong>{' '}
+                    <time datetime={task.methodology.dateWindow.start}>{day(task.methodology.dateWindow.start)}</time>
+                    {' to '}
+                    <time datetime={task.methodology.dateWindow.end}>{day(task.methodology.dateWindow.end)}</time>
+                  </p>
+                  <div>
+                    <p class="font-semibold">Evaluations and weights</p>
+                    <ul class="mt-1 list-disc space-y-1 pl-5">
+                      {task.evaluations.map(evaluation => (
+                        <li>
+                          {evaluation.id}: {evaluation.weight === null ? '—' : `${number.format(evaluation.weight)}%`}
+                          {evaluation.benchmarkName && (
+                            <> · {evaluation.benchmarkName} v{evaluation.benchmarkVersion} · {evaluation.unit}</>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <p>
+                    <strong>Variants:</strong> {task.methodology.variants.join(', ')}
+                    {' · '}<strong>Required capabilities:</strong>{' '}
+                    {task.methodology.requiredCapabilities.length > 0
+                      ? task.methodology.requiredCapabilities.join(', ')
+                      : 'None beyond built-in task requirements'}
+                  </p>
+                  <p>
+                    <strong>Group size:</strong> {task.methodology.groupSize}
+                    {' · '}Scores considered: {task.scoreCount}
+                  </p>
+                  {task.gap && <p class="font-semibold">Gap: {gapCopy(task.gap.code)}</p>}
+                </div>
+              ) : (
+                <div class="mt-2 space-y-2">
+                  <p class="font-semibold">{task.gap ? gapCopy(task.gap.code) : 'No recipe is available.'}</p>
+                  {task.gap && task.gap.recipeIds.length > 0 && (
+                    <p>Recipe versions considered: {task.gap.recipeIds.join(', ')}</p>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+        </section>
+
+        <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+          <h2 class="text-xl font-bold tracking-tight">Policy limits and exclusions</h2>
+          <ul class="mt-2 list-disc space-y-1 pl-5">
+            <li>Free offers are rechecked within {methodology.limits.freeOfferDays} days of verification.</li>
+            <li>Token prices are rechecked within {methodology.limits.tokenPriceDays} days unless dated terms are the only basis.</li>
+            <li>Self-host and license evidence is rechecked within {methodology.limits.selfHostDays} days.</li>
+            <li>
+              Long context requires at least {number.format(methodology.limits.longContextTokens)} tokens
+              on the same listing; unknown context does not qualify.
+            </li>
+            <li>
+              Recommendation requires verified release identity, permitted ranking evidence, current
+              lifecycle, matching task evidence and variant, and a usable current route. Deprecated,
+              retiring, and expired routes remain visible only as dated references.
+            </li>
+          </ul>
+          <p class="mt-3 text-muted">
+            Scores are never averaged, converted between units, or collapsed into a single best
+            value. Display-only source types and ranking-restricted scores are kept separate from
+            rating evidence.
+          </p>
+        </section>
+
+        <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+          <h2 class="text-xl font-bold tracking-tight">Sources and attribution</h2>
+          <p class="mt-2 text-muted">
+            Each fact links to its dated source. Source terms and attribution are shown with the
+            release data below; check the linked terms before reusing data.
+          </p>
+          <ul class="mt-3 space-y-3">
+            {methodology.sources.map(source => (
+              <li>
+                <p class="font-semibold">{source.publisher}</p>
+                <p>Attribution: {source.attribution}</p>
+                <p>
+                  <a href={source.url} class="text-accent underline underline-offset-2" rel="noopener noreferrer">
+                    Source page
+                  </a>
+                  {' · '}
+                  <a href={source.termsUrl} class="text-accent underline underline-offset-2" rel="noopener noreferrer">
+                    Terms
+                  </a>
+                  {' · '}Reviewed <time datetime={source.reviewedAt}>{day(source.reviewedAt)}</time>
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+          <h2 class="text-xl font-bold tracking-tight">Other limitations</h2>
+          <ul class="mt-2 list-disc space-y-1 pl-5">
+            <li>Task scores are proxies for performance on a task, not a guarantee of success.</li>
+            <li>This is a static dated snapshot; provider changes require a reviewed correction.</li>
+            <li>Provider terms, privacy policies, and charges remain between the visitor and the provider.</li>
+            <li>{en.independence}</li>
+          </ul>
+          <p class="mt-3">
+            <a href={ROUTES.models.href} class="font-semibold text-accent underline underline-offset-4">
+              Browse the model catalog
+            </a>
+            {' · '}
+            <a href={PAGE_ROUTES.about.href} class="font-semibold text-accent underline underline-offset-4">
+              About
+            </a>
+          </p>
+        </section>
+      </>
+    ) : (
+      <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+        <p>
+          No approved production catalog has been published yet. The methodology page will show the
+          selected release's recipes, weights, caveats, attribution, and limits once a reviewed
+          catalog exists; none are invented in the meantime.
+        </p>
+      </section>
+    )}
+  </div>
+</SiteLayout>

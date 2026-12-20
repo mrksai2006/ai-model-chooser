@@ -1,0 +1,66 @@
+---
+import { PAGE_ROUTES, ROUTES } from '../../build/routes';
+import Correction from '../../components/Correction.astro';
+import { en } from '../../i18n/en';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+---
+
+<SiteLayout page="disclaimer">
+  <div class="max-w-4xl space-y-8">
+    <header>
+      <h1 class="text-4xl font-bold tracking-[-0.04em] sm:text-5xl">{en.disclaimer.heading}</h1>
+      <p class="mt-3 text-lg text-muted">
+        Independence, third-party terms, privacy guidance, and how to report wrong data.
+      </p>
+    </header>
+
+    <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+      <h2 class="text-xl font-bold tracking-tight">Independence</h2>
+      <p class="mt-2">
+        AI Model Chooser is an independent reference guide. {en.independence}
+      </p>
+      <p class="mt-2 text-muted">
+        Model names, provider names, benchmark names, and source attributions belong to their
+        respective owners and are used only for identification and attribution.
+      </p>
+    </section>
+
+    <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+      <h2 class="text-xl font-bold tracking-tight">Third-party terms and charges</h2>
+      <ul class="mt-2 list-disc space-y-1 pl-5">
+        <li>Provider and benchmark sites have their own terms, privacy policies, and availability.</li>
+        <li>Paid and subscription routes can charge according to provider terms. Always check current prices and limits before use.</li>
+        <li>Source data is attributed and linked to its original terms; reuse of source material is governed by those terms.</li>
+        <li>Links to external sites are provided for evidence and access; this site does not control their content.</li>
+      </ul>
+    </section>
+
+    <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+      <h2 class="text-xl font-bold tracking-tight">Privacy guidance</h2>
+      <ul class="mt-2 list-disc space-y-1 pl-5">
+        <li>This static site collects no prompts, uploads, accounts, or search text. Catalog search stays in the browser.</li>
+        <li>Hosting a static page may create ordinary server request logs controlled by the host.</li>
+        <li>Before using an external provider, remove personal or sensitive information from text and images. Provider training and retention terms apply on their sites.</li>
+        <li>Sending a correction email shares your email address with the recipient. Do not include sensitive information; include a public source link where possible.</li>
+      </ul>
+    </section>
+
+    <section class="space-y-3">
+      <h2 class="text-2xl font-bold tracking-tight">Report wrong data</h2>
+      <p class="text-sm text-muted">
+        Open a model page to use a prefilled correction link for that model, or use the general
+        template below. Include a public source link and no sensitive information.
+      </p>
+      <Correction modelName="AI Model Chooser" />
+      <p class="text-sm">
+        <a href={ROUTES.models.href} class="font-semibold text-accent underline underline-offset-4">
+          Choose a model page
+        </a>
+        {' · '}
+        <a href={PAGE_ROUTES.methodology.href} class="font-semibold text-accent underline underline-offset-4">
+          Methodology
+        </a>
+      </p>
+    </section>
+  </div>
+</SiteLayout>

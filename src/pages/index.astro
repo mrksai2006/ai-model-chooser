@@ -1,7 +1,7 @@
 ---
 import { buildHomeIndex } from '../build/home-index';
 import { loadProductionCatalog } from '../build/production-catalog';
-import { ROUTES } from '../build/routes';
+import { ROUTES, PAGE_ROUTES } from '../build/routes';
 import { sitePath } from '../build/site-path';
 import RecommendationResults from '../components/RecommendationResults.astro';
 import { en } from '../i18n/en';
@@ -21,6 +21,10 @@ const index = catalog.status === 'valid' ? buildHomeIndex(catalog.data) : null;
       <p class="mt-4 text-lg text-muted">{home.intro}</p>
       <a href={ROUTES.models.href} class="mt-3 inline-block font-semibold text-accent underline underline-offset-4">
         {en.home.action}
+      </a>
+      {' · '}
+      <a href={PAGE_ROUTES.methodology.href} class="mt-3 inline-block font-semibold text-accent underline underline-offset-4">
+        Methodology
       </a>
     </div>
     <img

@@ -31,8 +31,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Report envelope errors before inspecting individual records or their references.
 function schemaVersion(input: Record<string, unknown>): string {
-  return isRecord(input.release) && input.release.schemaVersion === '1.0.0'
-    ? '1.0.0' : SUPPORTED_SCHEMA_VERSION;
+  const version = isRecord(input.release) && input.release.schemaVersion;
+  return version === '1.0.0' || version === '1.1.0' ? version : SUPPORTED_SCHEMA_VERSION;
 }
 
 function checkRoot(input: Record<string, unknown>): ValidationIssue[] {

@@ -1,16 +1,28 @@
 ---
-import { ROUTES } from '../build/routes';
+import { PAGE_ROUTES, ROUTES } from '../build/routes';
 import { sitePath } from '../build/site-path';
 import { en } from '../i18n/en';
 import '../styles/global.css';
 
+type PageKey = keyof typeof PAGE_ROUTES | 'notFound' | 'model';
+
 interface Props {
-  page: keyof typeof ROUTES;
+  page: PageKey;
+  title?: string;
+  description?: string;
+  canonicalPath?: string;
 }
 
-const { page } = Astro.props;
-const currentRoute = ROUTES[page];
-const title = page === 'home' ? en.siteName : `${currentRoute.label} | ${en.siteName}`;
+const { page, title: providedTitle, description: providedDescription, canonicalPath } = Astro.props;
+const currentRoute = page in PAGE_ROUTES ? PAGE_ROUTES[page as keyof typeof PAGE_ROUTES] : null;
+const metadata = page === 'model'
+  ? { description: en.home.description }
+  : en[page as Exclude<PageKey, 'model'>];
+const title = providedTitle ?? (page === 'home'
+  ? en.siteName
+  : `${currentRoute?.label ?? 'Page not found'} | ${en.siteName}`);
+const description = providedDescription ?? metadata.description;
+const canonical = canonicalPath ?? currentRoute?.href;
 const mark = sitePath('mark.svg');
 ---
 
@@ -18,10 +30,11 @@ const mark = sitePath('mark.svg');
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
-    <meta name="description" content={en[page].description} />
-    <link rel="canonical" href={new URL(currentRoute.href, Astro.site)} />
+    <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={new URL(canonical, Astro.site)} />}
     <link rel="icon" type="image/svg+xml" href={mark} />
   </head>
   <body class="mx-auto flex min-h-svh max-w-6xl flex-col bg-paper px-5 text-ink sm:px-8">
@@ -46,9 +59,23 @@ const mark = sitePath('mark.svg');
         }
       </nav>
     </header>
-    <main id="main" class="grid flex-1 items-center py-12 sm:py-16">
+    <main id="main" class="grid grid-cols-1 flex-1 items-center py-12 sm:py-16 [overflow-wrap:anywhere]">
       <slot />
     </main>
-    <footer class="border-t border-line py-6 text-sm text-muted">{en.footer}</footer>
+    <footer class="space-y-3 border-t border-line py-6 text-sm text-muted">
+      <p>{en.footer}</p>
+      <p>{en.independence}</p>
+      <nav aria-label="Supporting pages" class="flex flex-wrap gap-x-5 gap-y-2">
+        <a href={PAGE_ROUTES.methodology.href} class="underline underline-offset-4 hover:text-ink">
+          {PAGE_ROUTES.methodology.label}
+        </a>
+        <a href={PAGE_ROUTES.about.href} class="underline underline-offset-4 hover:text-ink">
+          {PAGE_ROUTES.about.label}
+        </a>
+        <a href={PAGE_ROUTES.disclaimer.href} class="underline underline-offset-4 hover:text-ink">
+          {PAGE_ROUTES.disclaimer.label}
+        </a>
+      </nav>
+    </footer>
   </body>
 </html>

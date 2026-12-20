@@ -1,0 +1,31 @@
+---
+import type { ModelDetailEvidence } from '../build/model-detail';
+import { day, home } from '../i18n/home';
+
+interface Props {
+  ids: readonly string[];
+  evidence: Readonly<Record<string, ModelDetailEvidence>>;
+  label?: string;
+}
+
+const { ids, evidence, label = home.evidence } = Astro.props;
+const items = [...new Set(ids)].flatMap(id => evidence[id] ? [evidence[id]] : []);
+---
+
+{items.length > 0 && (
+  <ul class="mt-2 space-y-1 text-sm text-muted" aria-label={label}>
+    {items.map((item) => (
+      <li>
+        <a href={item.url} class="text-accent underline underline-offset-2">{item.label}</a>
+        {' · '}
+        <time datetime={item.observedAt}>{day(item.observedAt)}</time>
+        {item.attribution && item.attribution !== item.label && (
+          <> · {item.attribution}</>
+        )}
+        {item.scope && <> · Scope: {item.scope}</>}
+        {item.qualification && <> · {item.qualification}</>}
+        <span class="block text-xs">Evidence fields: {item.fields.join(', ')}</span>
+      </li>
+    ))}
+  </ul>
+)}

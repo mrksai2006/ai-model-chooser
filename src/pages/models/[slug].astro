@@ -1,0 +1,524 @@
+---
+import { modelDetailBuilder, type ModelDetail, type ModelDetailListing } from '../../build/model-detail';
+import { loadProductionCatalog } from '../../build/production-catalog';
+import { catalogPath, modelPath, PAGE_ROUTES } from '../../build/routes';
+import Correction from '../../components/Correction.astro';
+import DetailCitations from '../../components/DetailCitations.astro';
+import { CATALOG_TASK_VALUES } from '../../domain/catalog-query';
+import { catalog as catalogText } from '../../i18n/catalog';
+import { en } from '../../i18n/en';
+import { day, home, number, price, timestamp } from '../../i18n/home';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+
+export function getStaticPaths() {
+  const loaded = loadProductionCatalog();
+  if (loaded.status === 'invalid') throw new Error(JSON.stringify(loaded.issues));
+  if (loaded.status !== 'valid') return [];
+  const buildDetail = modelDetailBuilder(loaded.data);
+  return loaded.data.models.map(model => ({
+    params: { slug: model.slug },
+    props: { detail: buildDetail(model.id) },
+  }));
+}
+
+interface Props { detail: ModelDetail }
+const { detail } = Astro.props;
+const asOfMs = Date.parse(detail.index.asOf);
+const relatedTasks = CATALOG_TASK_VALUES.filter(task => detail.model.taskTags.includes(task));
+
+interface ProviderGroup {
+  providerId: string;
+  provider: string;
+  routes: {
+    accessMethod: ModelDetailListing['accessMethod'];
+    listings: ModelDetailListing[];
+  }[];
+}
+
+const providerGroups: ProviderGroup[] = [];
+for (const listing of detail?.listings ?? []) {
+  let provider = providerGroups.find(group => group.providerId === listing.providerId);
+  if (!provider) {
+    provider = { providerId: listing.providerId, provider: listing.provider, routes: [] };
+    providerGroups.push(provider);
+  }
+  let route = provider.routes.find(group => group.accessMethod === listing.accessMethod);
+  if (!route) {
+    route = { accessMethod: listing.accessMethod, listings: [] };
+    provider.routes.push(route);
+  }
+  route.listings.push(listing);
+}
+
+function capabilityLabel(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/[_\s]+/g, '-');
+  return (catalogText.capabilities as Record<string, string>)[key] ?? raw;
+}
+
+function isExpiredListing(listing: ModelDetailListing): boolean {
+  if (listing.validUntil === null) return false;
+  const until = Date.parse(listing.validUntil);
+  return Number.isFinite(until) && asOfMs >= until;
+}
+
+function referenceReason(listing: ModelDetailListing): string {
+  if (!detail) return 'Not currently eligible.';
+  const model = detail.model;
+  if (model.retiresAt && Date.parse(model.retiresAt) <= asOfMs) return 'Model retirement date reached.';
+  if (model.lifecycle === 'deprecated' || model.lifecycle === 'retiring') {
+    return `Model lifecycle is ${catalogText.lifecycle[model.lifecycle]}.`;
+  }
+  if (listing.status === 'deprecated' || listing.status === 'retiring') {
+    return `Route status is ${catalogText.lifecycle[listing.status]}.`;
+  }
+  if (model.identityStatus !== 'verified') return 'Release identity is not verified.';
+  if (listing.routeAccess === null) return 'Access terms are not current.';
+  if (listing.routeAccess === 'open' && !listing.detailEligible) {
+    return 'Open setup or license evidence is incomplete.';
+  }
+  if (!listing.useUrl && listing.setupSteps.length === 0) return 'No usable link or setup steps.';
+  return 'This offer is unavailable.';
+}
+
+function lifecycleLabel(): string {
+  if (!detail) return '';
+  return detail.model.retiresAt && Date.parse(detail.model.retiresAt) <= asOfMs
+    ? catalogText.retired
+    : catalogText.lifecycle[detail.model.lifecycle];
+}
+
+function routeAccessLabel(listing: ModelDetailListing): string {
+  if (listing.routeAccess === 'free') {
+    const subtype = listing.freeSubtype ? catalogText.freeSubtypes[listing.freeSubtype] : null;
+    return subtype ? `${catalogText.access.free} · ${subtype}` : catalogText.access.free;
+  }
+  if (listing.routeAccess === 'open') {
+    const parts = [catalogText.access.open];
+    if (detail?.model.licenseGroup) parts.push(catalogText.licenses[detail.model.licenseGroup]);
+    return parts.join(' · ');
+  }
+  if (listing.routeAccess === 'paid') return catalogText.access.paid;
+  return 'Reference route';
+}
+---
+
+<SiteLayout
+  page="model"
+  title={detail ? `${detail.model.name} | ${en.siteName}` : `Model | ${en.siteName}`}
+  description={detail
+    ? `${detail.model.name} by ${detail.model.developer}: dated offers, prices, privacy, raw scores, and alternatives.`
+    : en.models.description}
+  canonicalPath={detail ? modelPath(detail.model.slug) : undefined}
+>
+  {detail && (
+    <div data-model-detail class="space-y-10">
+      <script type="application/json" id="model-detail-index"
+        set:html={JSON.stringify(detail.index).replace(/</g, '\\u003c')} />
+      <header class="space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="max-w-3xl">
+            <p class="text-sm font-semibold text-muted">
+              <a href={catalogPath()} class="underline underline-offset-4 hover:text-ink">Models</a>
+              {' / '}
+              {detail.model.developer}
+            </p>
+            <h1 class="mt-2 text-4xl font-bold tracking-[-0.04em] sm:text-5xl">{detail.model.name}</h1>
+            <p class="mt-2 text-lg text-muted">
+              {detail.model.developer} · {detail.model.release} · Identity: {detail.model.identityStatus}
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 text-sm font-semibold">
+            <span data-model-rating class="rounded-full bg-white px-3 py-1 ring-1 ring-line">
+              {catalogText.rating[detail.model.rating]}
+            </span>
+            <span data-model-header-lifecycle class="rounded-full bg-white px-3 py-1 ring-1 ring-line">
+              {lifecycleLabel()}
+            </span>
+          </div>
+        </div>
+
+        <div class="space-y-1 text-sm text-muted">
+          <p>
+            Release {detail.index.releaseId} · Dated snapshot <time datetime={detail.index.asOf}>{day(detail.index.asOf)}</time>
+            {' · '}Methodology version {detail.index.methodologyVersion}
+          </p>
+          {detail.model.retiresAt && (
+            <p>
+              Retirement date: <time datetime={detail.model.retiresAt}>{day(detail.model.retiresAt)}</time>
+            </p>
+          )}
+          <p data-last-update>
+            Last update (substantive): <time datetime={detail.model.lastUpdateAt}>{day(detail.model.lastUpdateAt)}</time>
+          </p>
+          <p>
+            <a href={PAGE_ROUTES.methodology.href} class="font-semibold text-accent underline underline-offset-4">
+              Methodology
+            </a>
+            {' · '}
+            <a href={catalogPath({ tasks: relatedTasks })}
+              class="font-semibold text-accent underline underline-offset-4">
+              Browse related models
+            </a>
+          </p>
+        </div>
+
+        {detail.model.rating === 'unrated' ? (
+          <p class="rounded-lg border border-line bg-white p-3 text-sm">
+            Unrated — no performance rank is shown. {detail.scores.length > 0
+              ? 'Raw scores below are display-only evidence.'
+              : 'No permitted performance evidence is available.'}
+          </p>
+        ) : (
+          <p class="rounded-lg border border-line bg-white p-3 text-sm">
+            Rated from permitted ranking evidence. Raw scores are shown below without averaging or conversion.
+          </p>
+        )}
+
+        <dl class="grid gap-2 text-sm sm:grid-cols-2">
+          <div>
+            <dt class="font-semibold">Task tags</dt>
+            <dd class="text-muted">
+              {detail.model.taskTags.map(tag => en.tasks[tag as keyof typeof en.tasks] ?? tag).join(', ')}
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Capabilities</dt>
+            <dd class="text-muted">
+              {detail.model.capabilities.length > 0
+                ? detail.model.capabilities.map(capabilityLabel).join(', ')
+                : catalogText.noCapabilities}
+            </dd>
+          </div>
+          <div>
+            <dt class="font-semibold">Supported variants</dt>
+            <dd class="text-muted">{detail.model.supportedVariants.join(', ')}</dd>
+          </div>
+          {detail.model.licenseName && (
+            <div>
+              <dt class="font-semibold">License</dt>
+              <dd class="text-muted">
+                {detail.model.licenseUrl ? (
+                  <a href={detail.model.licenseUrl} class="text-accent underline underline-offset-2" rel="noopener noreferrer">
+                    {detail.model.licenseName}
+                  </a>
+                ) : detail.model.licenseName}
+                {detail.model.licenseGroup && ` · ${catalogText.licenses[detail.model.licenseGroup]}`}
+                {detail.model.selfHostDifficulty && ` · ${catalogText.difficulties[detail.model.selfHostDifficulty]}`}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {detail.model.evidenceIds.length > 0 && (
+          <section aria-label="Model sources">
+            <h2 class="text-lg font-bold tracking-tight">Model sources</h2>
+            <DetailCitations ids={detail.model.evidenceIds} evidence={detail.evidence} />
+          </section>
+        )}
+
+        <Correction modelName={detail.model.name} />
+      </header>
+
+      <section aria-labelledby="offers-heading" class="space-y-6">
+        <div>
+          <h2 id="offers-heading" class="text-2xl font-bold tracking-tight">Offers, plans, and access routes</h2>
+          <p class="mt-2 text-sm text-muted">
+            Offers are grouped by provider and route. Current badges and actions apply only to currently
+            eligible routes; expired, retiring, or deprecated routes remain as dated references.
+          </p>
+        </div>
+
+        {providerGroups.map(provider => (
+          <section data-provider-group={provider.providerId} class="space-y-4">
+            <h2 class="text-xl font-bold tracking-tight">{provider.provider}</h2>
+            {provider.routes.map(route => (
+              <section data-route-group={route.accessMethod} class="space-y-3">
+                <h3 class="text-lg font-semibold">{home.routes[route.accessMethod]}</h3>
+                {route.listings.map((listing) => {
+                  const current = listing.detailEligible;
+                  const expired = isExpiredListing(listing);
+                  return (
+                    <article
+                      data-listing-detail={listing.id}
+                      class="rounded-2xl border border-line bg-white p-5 text-sm leading-relaxed"
+                    >
+                      <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h4 data-listing-heading tabindex="-1" class="text-base font-bold">
+                            {listing.plan}
+                          </h4>
+                          <p class="text-muted">
+                            {listing.provider}
+                            {listing.providerTag && ` · ${catalogText.providerTags[listing.providerTag]}`}
+                            {' · '}{home.hosting[listing.hosting]}
+                          </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-xs font-semibold">
+                          {current && (
+                            <span data-current-badge class="rounded-full border border-accent px-2 py-0.5 text-accent">
+                              Current
+                            </span>
+                          )}
+                          <span class="rounded-full border border-line px-2 py-0.5">
+                            {routeAccessLabel(listing)}
+                          </span>
+                          <span class="rounded-full border border-line px-2 py-0.5">
+                            {catalogText.lifecycle[listing.status]}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div data-reference hidden={current} class="mt-3 rounded-lg border border-line bg-paper p-3">
+                        {listing.validUntil && (
+                          <p data-expired-note hidden={!expired} class="font-semibold">
+                            Reference only — expired after{' '}
+                            <time datetime={listing.validUntil}>{timestamp(listing.validUntil)}</time>.
+                          </p>
+                        )}
+                        <p data-reference-generic hidden={expired} class="font-semibold">
+                          Reference only — {referenceReason(listing)}
+                        </p>
+                        <p class="mt-1 text-muted">
+                          Dated reference entry; it is outside current eligibility and has no current action.
+                        </p>
+                      </div>
+
+                      {current && (
+                        <div data-action-container class="mt-4">
+                          {listing.accessMethod !== 'local' && <p class="mb-2 text-muted">{home.warning}</p>}
+                          {listing.accessMethod === 'local' ? (
+                            <details class="rounded-lg border border-line bg-paper p-3">
+                              <summary data-action class="cursor-pointer font-semibold text-accent">
+                                {home.setup}
+                              </summary>
+                              <ol class="mt-2 list-decimal space-y-1 pl-5">
+                                {listing.setupSteps.map(step => <li>{step}</li>)}
+                              </ol>
+                              {detail.model.weightsUrl && (
+                                <p class="mt-2">
+                                  <a href={detail.model.weightsUrl} class="text-accent underline underline-offset-2" rel="noopener noreferrer">
+                                    {home.weights}
+                                  </a>
+                                </p>
+                              )}
+                            </details>
+                          ) : listing.useUrl ? (
+                            <a
+                              data-action
+                              href={listing.useUrl}
+                              class="inline-block rounded-lg bg-accent px-4 py-2.5 font-semibold text-white hover:bg-ink"
+                              rel="noopener noreferrer"
+                            >
+                              {home.try}
+                            </a>
+                          ) : null}
+                        </div>
+                      )}
+
+                      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                        <div class="space-y-1">
+                          <p><strong>Plan:</strong> {listing.plan}</p>
+                          <p><strong>Access:</strong> {routeAccessLabel(listing)}</p>
+                          <p><strong>Billing:</strong> {listing.billingType}</p>
+                          {listing.freeSubtype && (
+                            <p><strong>Free access:</strong> {catalogText.freeSubtypes[listing.freeSubtype]}</p>
+                          )}
+                          <p><strong>{home.limit}:</strong> {listing.mainLimit}</p>
+                          <p>
+                            <strong>{catalogText.context}:</strong>{' '}
+                            {listing.contextTokens === null ? '—' : `${number.format(listing.contextTokens)} ${catalogText.tokens}`}
+                          </p>
+                          <p>
+                            <strong>{catalogText.capabilitiesLabel}:</strong>{' '}
+                            {listing.capabilities.length > 0
+                              ? listing.capabilities.map(capabilityLabel).join(', ')
+                              : catalogText.noCapabilities}
+                          </p>
+                          <p><strong>Supported variants:</strong> {listing.supportedVariants.join(', ')}</p>
+                        </div>
+                        <div class="space-y-1">
+                          <p><strong>{home.training}:</strong> {catalogText.training[listing.trainingPolicy]}</p>
+                          <p><strong>{home.signup}:</strong> {home.yesNo[listing.signupRequired ? 'yes' : 'no']}</p>
+                          <p><strong>Route status:</strong> {catalogText.lifecycle[listing.status]}</p>
+                          {listing.retiresAt && (
+                            <p>
+                              <strong>Route retirement date:</strong>{' '}
+                              <time datetime={listing.retiresAt}>{day(listing.retiresAt)}</time>
+                            </p>
+                          )}
+                          {listing.expiresAt && (
+                            <p>
+                              <strong>Offer expires:</strong>{' '}
+                              <time datetime={listing.expiresAt}>{day(listing.expiresAt)}</time>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div class="mt-4 space-y-1">
+                        {(listing.inputPerMillion !== null || listing.outputPerMillion !== null || listing.terms) && (
+                          <div class="rounded-lg bg-paper p-3">
+                            {(listing.inputPerMillion !== null || listing.outputPerMillion !== null) && (
+                              <p>
+                                <strong>{home.input}:</strong> {price(listing.inputPerMillion, listing.currency)} {home.tokenUnit}
+                                {' · '}
+                                <strong>{home.output}:</strong> {price(listing.outputPerMillion, listing.currency)} {home.tokenUnit}
+                              </p>
+                            )}
+                            {listing.terms && <p><strong>Terms:</strong> {listing.terms}</p>}
+                            {listing.priceCheckedAt && (
+                              <p class="text-xs text-muted">
+                                {home.pricesChecked}: <time datetime={listing.priceCheckedAt}>{day(listing.priceCheckedAt)}</time>
+                              </p>
+                            )}
+                            {listing.billingType !== 'free' && <p class="text-xs text-muted">{home.charges}</p>}
+                          </div>
+                        )}
+
+                        {listing.routeAccess === 'open' && (
+                          <div class="rounded-lg bg-paper p-3">
+                            {detail.model.licenseName && (
+                              <p>
+                                <strong>License:</strong>{' '}
+                                {detail.model.licenseUrl ? (
+                                  <a href={detail.model.licenseUrl} class="text-accent underline underline-offset-2" rel="noopener noreferrer">
+                                    {detail.model.licenseName}
+                                  </a>
+                                ) : detail.model.licenseName}
+                                {detail.model.licenseGroup && ` · ${catalogText.licenses[detail.model.licenseGroup]}`}
+                              </p>
+                            )}
+                            {detail.model.selfHostDifficulty && (
+                              <p><strong>{home.difficulty}:</strong> {catalogText.difficulties[detail.model.selfHostDifficulty]}</p>
+                            )}
+                            <p class="mt-1 text-xs text-muted">{home.hardware}</p>
+                          </div>
+                        )}
+
+                      </div>
+
+                      <p class="mt-3 text-xs text-muted">
+                        Checked: <time datetime={listing.verifiedAt}>{day(listing.verifiedAt)}</time>
+                        {' · '}Review by: <time datetime={listing.reviewBy}>{day(listing.reviewBy)}</time>
+                        {listing.validUntil && (
+                          <> · Check again by: <time datetime={listing.validUntil}>{timestamp(listing.validUntil)}</time></>
+                        )}
+                      </p>
+
+                      <div class="mt-3">
+                        <h5 class="font-semibold">Sources for this offer</h5>
+                        <DetailCitations ids={listing.evidenceIds} evidence={detail.evidence} />
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            ))}
+          </section>
+        ))}
+      </section>
+
+      <section aria-labelledby="scores-heading" class="space-y-4">
+        <div>
+          <h2 id="scores-heading" class="text-2xl font-bold tracking-tight">Raw scores</h2>
+          <p class="mt-2 text-sm text-muted">
+            Every permitted score appears once in its original unit, with benchmark version, protocol,
+            variant, source type, result date, and citation. Scores are never averaged, converted, or
+            collapsed to a best value.
+          </p>
+        </div>
+        {detail.scores.length === 0 ? (
+          <p class="rounded-xl border border-line bg-white p-4 text-sm text-muted">
+            No permitted raw scores are available for this model. Unrated models have no performance rank.
+          </p>
+        ) : (
+          <div class="space-y-3">
+            {detail.scores.map(score => (
+              <article data-score={score.id} class="rounded-xl border border-line bg-white p-4 text-sm">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <h3 class="text-base font-bold">
+                    {score.benchmarkName} v{score.benchmarkVersion}
+                  </h3>
+                  <span data-ranking-status class="rounded-full bg-paper px-2.5 py-1 text-xs font-semibold">
+                    {score.rankingStatus === 'ranking'
+                      ? 'Ranking evidence'
+                      : 'Display only — not used for ranking'}
+                  </span>
+                </div>
+                <p class="mt-2 text-lg font-semibold">
+                  {number.format(score.value)} ({score.variant}) · {score.unit}
+                </p>
+                <p class="mt-1 text-muted">
+                  Protocol: {score.protocol} · Metric: {score.metric} · Direction: {score.direction} · Source type: {home.source[score.sourceType]}
+                </p>
+                <p class="mt-1 text-muted">
+                  Result date: <time datetime={score.evaluatedAt}>{day(score.evaluatedAt)}</time>
+                  {score.runId && ` · Run: ${score.runId}`}
+                </p>
+                <DetailCitations ids={score.evidenceIds} evidence={detail.evidence} label="Score sources" />
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="alternatives-heading" class="space-y-4">
+        <div>
+          <h2 id="alternatives-heading" class="text-2xl font-bold tracking-tight">Alternatives</h2>
+          <p class="mt-2 text-sm text-muted">
+            Alternatives update from the current release windows. When a route expires, affected
+            alternatives switch or fall back to the filtered catalog.
+          </p>
+        </div>
+        {detail.alternatives.length === 0 ? (
+          <p class="rounded-xl border border-line bg-white p-4 text-sm">
+            No current task alternatives are available for this release.{' '}
+            <a href={catalogPath()} class="text-accent underline underline-offset-4">Browse the model catalog</a>.
+          </p>
+        ) : (
+          <div class="space-y-3">
+            {detail.alternatives.map(context => {
+              const { access, taskId } = context;
+              return (
+                <section
+                  data-alternative-context={`${context.taskId}-${context.access}`}
+                  class="rounded-xl border border-line bg-white p-4 text-sm"
+                >
+                  <h3 class="text-base font-bold">
+                    {en.tasks[taskId]} · {catalogText.access[access]}
+                  </h3>
+                  {context.entries.length > 0 && (
+                    <ul class="mt-2 list-disc space-y-1 pl-5">
+                      {context.entries.map(entry => (
+                        <li data-alternative-model={entry.modelId}>
+                          <a href={modelPath(entry.slug)} class="text-accent underline underline-offset-4">
+                            {entry.name}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p data-alternative-fallback hidden={context.entries.length > 0} class="mt-2 text-muted">
+                    No other model qualifies for this task and access option.{' '}
+                    <a
+                      href={catalogPath({ tasks: [taskId], access: [access] })}
+                      class="text-accent underline underline-offset-4"
+                    >
+                      Browse the filtered catalog
+                    </a>.
+                  </p>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  )}
+</SiteLayout>
+
+<script>
+  import { watchModelDetail } from '../../client/model-detail';
+  const root = document.querySelector<HTMLElement>('[data-model-detail]');
+  if (root) watchModelDetail(root);
+</script>

@@ -1,0 +1,84 @@
+---
+import { buildMethodology } from '../../build/methodology';
+import { loadProductionCatalog } from '../../build/production-catalog';
+import { PAGE_ROUTES, ROUTES } from '../../build/routes';
+import { en } from '../../i18n/en';
+import { day } from '../../i18n/home';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+
+const loaded = loadProductionCatalog();
+const methodology = loaded.status === 'valid' ? buildMethodology(loaded.data) : null;
+---
+
+<SiteLayout page="about">
+  <div class="max-w-4xl space-y-8">
+    <header>
+      <h1 class="text-4xl font-bold tracking-[-0.04em] sm:text-5xl">{en.about.heading}</h1>
+      <p class="mt-3 text-lg text-muted">
+        AI Model Chooser is an independent, static guide to free, open, and paid AI models. It starts
+        with free options, then lets visitors compare open and paid routes using dated evidence.
+      </p>
+    </header>
+
+    <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+      <h2 class="text-xl font-bold tracking-tight">Purpose and coverage</h2>
+      <p class="mt-2">
+        The site explains why a model appears for a task, which listing supplies the match, what a
+        route costs, and what its privacy and access limits are. It keeps unrated releases
+        browsable, even when there is too little evidence to recommend them.
+      </p>
+      {methodology ? (
+        <>
+          <p class="mt-3">
+            Release <strong>{methodology.releaseId}</strong> · Dated snapshot{' '}
+            <time datetime={methodology.asOf}>{day(methodology.asOf)}</time>
+          </p>
+          <p class="mt-1 text-muted">
+            Coverage in this release: {methodology.counts.models} model releases,
+            {' '}{methodology.counts.listings} listings, {methodology.counts.scores} reviewed scores,
+            and {methodology.counts.sources} sources. Methodology version {methodology.methodologyVersion}.
+          </p>
+        </>
+      ) : (
+        <p class="mt-3">
+          No approved production catalog has been published yet, so no coverage counts, recipes, or
+          release facts are shown.
+        </p>
+      )}
+    </section>
+
+    <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+      <h2 class="text-xl font-bold tracking-tight">How choices are made</h2>
+      <ul class="mt-2 list-disc space-y-1 pl-5">
+        <li>Recommendations use dated, permitted evidence and a selected recipe for each task.</li>
+        <li>Free, open, and paid views keep separate route requirements and never borrow attributes from another listing.</li>
+        <li>Expired, retiring, and deprecated routes remain labeled as dated references, not current actions.</li>
+        <li>Search text stays in the browser on the catalog page; only recognized filter fragments are shareable.</li>
+      </ul>
+      <p class="mt-3">
+        <a href={PAGE_ROUTES.methodology.href} class="font-semibold text-accent underline underline-offset-4">
+          Read the methodology
+        </a>
+        {' · '}
+        <a href={ROUTES.models.href} class="font-semibold text-accent underline underline-offset-4">
+          Browse models
+        </a>
+      </p>
+    </section>
+
+    <section class="rounded-2xl border border-line bg-white p-5 text-sm">
+      <h2 class="text-xl font-bold tracking-tight">Privacy and corrections</h2>
+      <p class="mt-2">
+        This is a static reference site. It does not ask for accounts or upload prompts and images.
+        Provider sites have their own terms; remove personal information before sharing text or
+        images with them. To report wrong data, open a model page and use its “Report wrong data”
+        link, or read the correction instructions on the disclaimer page.
+      </p>
+      <p class="mt-3">
+        <a href={PAGE_ROUTES.disclaimer.href} class="font-semibold text-accent underline underline-offset-4">
+          Disclaimer and correction instructions
+        </a>
+      </p>
+    </section>
+  </div>
+</SiteLayout>

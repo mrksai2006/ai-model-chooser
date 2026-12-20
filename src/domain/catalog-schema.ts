@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import { CANONICAL_DECIMAL } from './price.ts';
 
-export const SUPPORTED_SCHEMA_VERSION = '1.1.0';
-const SUPPORTED_VERSIONS = ['1.0.0', SUPPORTED_SCHEMA_VERSION] as const;
+export const SUPPORTED_SCHEMA_VERSION = '1.2.0';
+const SUPPORTED_VERSIONS = ['1.0.0', '1.1.0', SUPPORTED_SCHEMA_VERSION] as const;
 
 const UTC_TIMESTAMP =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/;
@@ -76,6 +76,7 @@ const ModelSchema = z.strictObject({
   taskTags: nonEmptyList,
   lifecycle: z.enum(['active', 'beta', 'deprecated', 'retiring']),
   retiresAt: utcTimestamp.optional(),
+  lastSubstantiveAt: utcTimestamp.optional(),
   capabilities: z.array(nonEmptyString),
   supportedVariants: nonEmptyList,
   evidenceIds: nonEmptyList,
@@ -83,7 +84,7 @@ const ModelSchema = z.strictObject({
   licenseName: nonEmptyString.optional(),
   licenseUrl: httpsUrl.optional(),
   licenseCategory: z
-    .enum(['permissive', 'copyleft', 'restricted', 'proprietary'])
+    .enum(['permissive', 'copyleft', 'restricted', 'proprietary', 'non-commercial'])
     .optional(),
   selfHostDifficulty: z.enum(['easy', 'moderate', 'hard']).optional(),
 });
@@ -124,7 +125,7 @@ const ListingSchema = z.strictObject({
   retiresAt: utcTimestamp.optional(),
   supportedVariants: nonEmptyList,
   capabilities: z.array(nonEmptyString),
-  contextTokens: z.number().int().positive(),
+  contextTokens: z.number().int().positive().nullable(),
   mainLimit: nonEmptyString,
   signupRequired: z.boolean(),
   trainingPolicy: z.enum(['yes', 'no', 'unknown']),

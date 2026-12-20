@@ -97,9 +97,11 @@ Apply AND across filter groups, OR among selected values within a categorical gr
 
 Default to alphabetical browsing. Support sorting by name, most recently verified, context length, or a specified input or output price. Use the matching listing's values, show which offer was used, put missing values last, and break ties by stable ID. Unrated entries remain discoverable in the catalog but never receive a performance rank.
 
+Schema `1.2.0` permits `Listing.contextTokens: null` for unknown context, `Model.licenseCategory: "non-commercial"` for an explicit restriction, and an optional `Model.lastSubstantiveAt` recorded at approval when a model's facts last changed. Unknown context sorts last and never meets Long context. A proprietary license alone does not establish a non-commercial restriction. The catalog groups proprietary, restricted and copyleft licenses under Restricted and links to the reviewed terms. Earlier schema versions retain their existing inputs.
+
 ### 3.3 Model detail and corrections
 
-The model header identifies the developer, release, lifecycle, retirement date if known, and last substantive update. Group listings by provider and access method. Present raw scores in their original units, including the variant, for example `41 (Max)`. Show independent and self-reported results distinctly. Link each claim to its source and date.
+The model header identifies the developer, release, lifecycle, retirement date if known, and last substantive update. Approval records that date from the latest dated claim when facts change and preserves it when only verification or check dates advance, so build time and routine rechecks never move it. Group listings by provider and access method. Present raw scores in their original units, including the variant, for example `41 (Max)`. Show independent and self-reported results distinctly. Link each claim to its source and date.
 
 Generate alternatives from the same eligible task and view, excluding the current model. Label the task and access type that make each alternative relevant. If none qualify, link to the filtered catalog.
 

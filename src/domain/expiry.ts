@@ -11,3 +11,11 @@ export const REVIEW_LIMITS_DAYS = {
 export function isCurrent(verifiedAtMs: number, validUntilMs: number, nowMs: number): boolean {
   return verifiedAtMs <= nowMs && nowMs < validUntilMs;
 }
+
+export function isCurrentOffer(
+  offer: { readonly verifiedAt: string; readonly validUntil: string | null },
+  nowMs: number,
+): boolean {
+  return offer.validUntil !== null &&
+    isCurrent(Date.parse(offer.verifiedAt), Date.parse(offer.validUntil), nowMs);
+}

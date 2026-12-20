@@ -1,10 +1,430 @@
 ---
-import { ROUTES } from '../../build/routes';
+import { buildCatalogIndex } from '../../build/catalog-index';
+import { loadProductionCatalog } from '../../build/production-catalog';
+import { modelPath, ROUTES } from '../../build/routes';
 import PageIntro from '../../components/PageIntro.astro';
+import {
+  CATALOG_ACCESS_VALUES,
+  CATALOG_CAPABILITY_VALUES,
+  CATALOG_DIFFICULTY_VALUES,
+  CATALOG_FREE_SUBTYPE_VALUES,
+  CATALOG_HOSTING_VALUES,
+  CATALOG_LICENSE_VALUES,
+  CATALOG_LIFECYCLE_VALUES,
+  CATALOG_PROVIDER_TAG_VALUES,
+  CATALOG_RATING_VALUES,
+  CATALOG_SORT_VALUES,
+  CATALOG_TASK_VALUES,
+  CATALOG_TRAINING_VALUES,
+  isCatalogListingCurrent,
+  queryCatalog,
+  type CatalogListingIndex,
+  type CatalogModelIndex,
+} from '../../domain/catalog-query';
+import { emptyCatalogFilters } from '../../domain/catalog-fragment';
+import { compareStableIds } from '../../domain/stable-order';
+import { catalog, modelCount } from '../../i18n/catalog';
 import { en } from '../../i18n/en';
+import { day, home, number, price, timestamp } from '../../i18n/home';
 import SiteLayout from '../../layouts/SiteLayout.astro';
+
+const loaded = loadProductionCatalog();
+const index = loaded.status === 'valid' ? buildCatalogIndex(loaded.data) : null;
+const providers = index
+  ? [...index.models.flatMap(model => model.listings)
+      .reduce((byId, listing) => {
+        byId.set(listing.providerId, listing.provider);
+        return byId;
+      }, new Map<string, string>())]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => compareStableIds(a.name.toLowerCase(), b.name.toLowerCase()) ||
+      compareStableIds(a.id, b.id))
+  : [];
+const asOfMs = index ? Date.parse(index.asOf) : 0;
+const initialResults = index
+  ? queryCatalog(index, emptyCatalogFilters(), asOfMs)
+  : [];
+
+function capabilityLabel(raw: string): string {
+  const key = raw.trim().toLowerCase().replace(/[_\s]+/g, '-');
+  return (catalog.capabilities as Record<string, string>)[key] ?? raw;
+}
+
+function accessLabel(model: CatalogModelIndex, listing: CatalogListingIndex): string {
+  if (listing.routeAccess === 'free') {
+    const subtype = listing.freeSubtype ? catalog.freeSubtypes[listing.freeSubtype] : null;
+    return subtype ? `${catalog.access.free} · ${subtype}` : catalog.access.free;
+  }
+  if (listing.routeAccess === 'open') {
+    const parts = [catalog.access.open];
+    if (model.licenseGroup) parts.push(catalog.licenses[model.licenseGroup]);
+    return parts.join(' · ');
+  }
+  if (listing.routeAccess === 'paid') return catalog.access.paid;
+  return 'Reference route';
+}
+
+function lifecycleForCard(model: CatalogModelIndex): string {
+  const retired = model.retiresAt !== null && Date.parse(model.retiresAt) <= asOfMs;
+  return retired ? catalog.retired : catalog.lifecycle[model.lifecycle];
+}
 ---
 
-<SiteLayout page="models">
-  <PageIntro {...en.models} href={ROUTES.home.href} />
+<SiteLayout page="models" description={index ? 'Compare model releases, access, prices and privacy.' : en.models.description}>
+  {
+    index ? (
+      <div data-catalog>
+        <script type="application/json" id="catalog-index"
+          set:html={JSON.stringify(index).replace(/</g, '\\u003c')} />
+        <div class="max-w-3xl">
+          <h1 class="text-4xl font-bold tracking-[-0.04em] sm:text-5xl">{en.models.heading}</h1>
+          <p class="mt-3 text-muted">
+            Search and filter dated model releases, access routes, prices, and reviewed limits.
+          </p>
+          <p class="mt-2 text-sm text-muted">
+            Release {index.releaseId} · Dated snapshot <time datetime={index.asOf}>{day(index.asOf)}</time>
+          </p>
+        </div>
+
+        <section aria-label="Catalog controls" hidden data-catalog-controls class="mt-8 rounded-2xl border border-line bg-white p-5">
+          <div class="grid gap-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+            <label class="block min-w-0 text-sm font-semibold">
+              {catalog.search}
+              <input
+                type="search"
+                data-catalog-search
+                autocomplete="off"
+                spellcheck="false"
+                class="mt-1 block w-full rounded-lg border border-line bg-paper px-3 py-2 text-base font-normal"
+              />
+            </label>
+            <label class="block text-sm font-semibold">
+              {catalog.sort}
+              <select
+                data-catalog-sort
+                class="mt-1 block w-full rounded-lg border border-line bg-paper px-3 py-2 text-base font-normal"
+              >
+                {CATALOG_SORT_VALUES.map(value => (
+                  <option value={value}>{catalog.sortOptions[value]}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              data-catalog-reset
+              class="rounded-lg border border-line px-4 py-2.5 font-semibold hover:border-accent"
+            >
+              {catalog.reset}
+            </button>
+          </div>
+
+          <a data-filter-link hidden class="mt-3 inline-block text-sm text-accent underline" href={ROUTES.models.href}>
+            Link to these filters (excludes search)
+          </a>
+          <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 [&_fieldset]:min-w-0">
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.access}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_ACCESS_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="access" />
+                    {catalog.access[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.freeSubtype}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_FREE_SUBTYPE_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="free-subtype" />
+                    {catalog.freeSubtypes[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">Free route tags</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_PROVIDER_TAG_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="provider-tag" />
+                    {catalog.providerTags[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.license}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_LICENSE_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="license" />
+                    {catalog.licenses[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.difficulty}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_DIFFICULTY_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="difficulty" />
+                    {catalog.difficulties[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.capabilities}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_CAPABILITY_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="capabilities" />
+                    {catalog.capabilities[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.tasks}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_TASK_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="task" />
+                    {en.tasks[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.rating}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_RATING_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="rating" />
+                    {catalog.rating[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.lifecycle}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_LIFECYCLE_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="lifecycle" />
+                    {catalog.lifecycle[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.hosting}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_HOSTING_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="hosting" />
+                    {catalog.hosting[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.training}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {CATALOG_TRAINING_VALUES.map(value => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={value} data-catalog-filter="training" />
+                    {catalog.training[value]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset class="rounded-xl border border-line p-3">
+              <legend class="px-1 text-sm font-semibold">{catalog.filters.provider}</legend>
+              <div class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {providers.map(provider => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" value={provider.id} data-catalog-filter="provider" />
+                    {provider.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </div>
+        </section>
+
+        <p role="status" aria-live="polite" data-catalog-status class="mt-5 font-semibold">
+          {modelCount(initialResults.length)}
+        </p>
+
+        <div data-catalog-results class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {initialResults.map(({ model, listings }) => (
+            <article
+              data-model={model.id}
+              class="rounded-2xl border border-line bg-white p-5"
+            >
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-xl font-bold tracking-tight">
+                    <a href={modelPath(model.slug)} class="hover:text-accent hover:underline">
+                      {model.name}
+                    </a>
+                  </h3>
+                  <p class="text-sm text-muted">{model.developer} · {model.release}</p>
+                </div>
+                <div class="flex flex-wrap gap-2 text-xs font-semibold">
+                  <span class="rounded-full bg-paper px-2.5 py-1">{catalog.rating[model.rating]}</span>
+                  <span data-model-lifecycle class="rounded-full bg-paper px-2.5 py-1">
+                    {lifecycleForCard(model)}
+                  </span>
+                </div>
+              </div>
+              {model.retiresAt && (
+                <p class="mt-2 text-xs text-muted">
+                  Retirement date: <time datetime={model.retiresAt}>{day(model.retiresAt)}</time>
+                </p>
+              )}
+
+              <div class="mt-3 space-y-3">
+                {model.listings.map((listing) => {
+                  const current = isCatalogListingCurrent(model, listing, asOfMs);
+                  const displayListing = listings[0]?.id ?? null;
+                  return (
+                    <div
+                      data-listing-option={listing.id}
+                      hidden={listing.id !== displayListing}
+                      class="rounded-xl border border-line bg-paper p-4 text-sm"
+                    >
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-semibold">{listing.provider}</span>
+                        {listing.providerTag && (
+                          <span class="text-xs text-muted">
+                            {catalog.providerTags[listing.providerTag]}
+                          </span>
+                        )}
+                        <span data-current-badge hidden={!current}
+                          class="rounded-full border border-accent px-2 py-0.5 text-xs font-semibold text-accent">
+                          Current
+                        </span>
+                        <span data-reference-badge hidden={current}
+                          class="rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-muted">
+                          Reference only
+                        </span>
+                        <span class="rounded-full border border-line px-2 py-0.5 text-xs">
+                          {accessLabel(model, listing)}
+                        </span>
+                      </div>
+                      <p class="mt-1 text-xs text-muted">
+                        {catalog.matchingOffer}: {listing.provider} · {listing.plan} · {home.routes[listing.accessMethod]} · {home.hosting[listing.hosting]} · Status: {catalog.lifecycle[listing.status]}
+                      </p>
+                      <p class="mt-2"><strong>{home.limit}:</strong> {listing.mainLimit}</p>
+                      <p class="mt-1">
+                        <strong>{catalog.context}:</strong>{' '}
+                        {listing.contextTokens === null
+                          ? '—'
+                          : `${number.format(listing.contextTokens)} ${catalog.tokens}`}
+                      </p>
+                      <p class="mt-1">
+                        <strong>{catalog.capabilitiesLabel}:</strong>{' '}
+                        {listing.capabilities.length > 0
+                          ? listing.capabilities.map(capabilityLabel).join(', ')
+                          : catalog.noCapabilities}
+                      </p>
+                      <p class="mt-1">
+                        <strong>{home.training}:</strong> {catalog.training[listing.trainingPolicy]}
+                      </p>
+
+                      {listing.routeAccess === 'free' && (
+                        <div class="mt-2 space-y-1">
+                          {listing.freeSubtype && (
+                            <p><strong>Free access:</strong> {catalog.freeSubtypes[listing.freeSubtype]}</p>
+                          )}
+                          {listing.terms && <p><strong>Terms:</strong> {listing.terms}</p>}
+                        </div>
+                      )}
+                      {listing.routeAccess === 'paid' && (
+                        <div class="mt-2 space-y-1">
+                          {listing.billingType === 'paid' && <p>
+                            <strong>{catalog.price.input}:</strong> {price(listing.inputPerMillion, listing.currency)} {home.tokenUnit}
+                            {' · '}
+                            <strong>{catalog.price.output}:</strong> {price(listing.outputPerMillion, listing.currency)} {home.tokenUnit}
+                          </p>}
+                          {listing.terms && <p><strong>Terms:</strong> {listing.terms}</p>}
+                          {listing.priceCheckedAt && (
+                            <p class="text-xs text-muted">
+                              {catalog.pricesChecked}: <time datetime={listing.priceCheckedAt}>{day(listing.priceCheckedAt)}</time>
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      {listing.routeAccess === 'open' && (
+                        <div class="mt-2 space-y-1">
+                          {model.licenseName && (
+                            <p>
+                              <strong>License:</strong>{' '}
+                              {model.licenseUrl ? (
+                                <a href={model.licenseUrl} class="text-accent underline underline-offset-2" rel="noopener noreferrer">
+                                  {model.licenseName}
+                                </a>
+                              ) : model.licenseName}
+                              {model.licenseGroup && ` · ${catalog.licenses[model.licenseGroup]}`}
+                            </p>
+                          )}
+                          {model.selfHostDifficulty && (
+                            <p><strong>{home.difficulty}:</strong> {catalog.difficulties[model.selfHostDifficulty]}</p>
+                          )}
+                        </div>
+                      )}
+                      <p class="mt-2 text-xs text-muted">
+                        {catalog.checked}: <time datetime={listing.verifiedAt}>{day(listing.verifiedAt)}</time>
+                        {listing.validUntil && (
+                          <> · Check again by <time datetime={listing.validUntil}>{timestamp(listing.validUntil)}</time></>
+                        )}
+                      </p>
+                    </div>
+                  );
+                })}
+                <p data-no-current-offer hidden={(listings[0]?.id ?? null) !== null} class="text-sm text-muted">
+                  {catalog.noCurrentOffer}
+                </p>
+              </div>
+              <p class="mt-3">
+                <a href={modelPath(model.slug)} class="text-sm font-semibold text-accent underline underline-offset-4">
+                  {catalog.openDetails}
+                </a>
+              </p>
+            </article>
+          ))}
+        </div>
+      </div>
+    ) : (
+      <PageIntro
+        heading={en.models.heading}
+        description={en.models.description}
+        action={en.models.action}
+        href={ROUTES.home.href}
+      />
+    )
+  }
 </SiteLayout>
+
+<script>
+  import { watchCatalog } from '../../client/catalog';
+  const root = document.querySelector<HTMLElement>('[data-catalog]');
+  if (root) watchCatalog(root);
+</script>

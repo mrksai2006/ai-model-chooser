@@ -10,8 +10,17 @@ import type {
   TaskRecipe,
 } from './catalog.ts';
 import { utcMillis } from './catalog-schema.ts';
-import { DAY_MS, isCurrent, REVIEW_LIMITS_DAYS } from './expiry.ts';
+import { isCurrent } from './expiry.ts';
 import { ACCESS_VIEWS, MAX_PICKS, TASK_IDS } from './home-picks.ts';
+import {
+  hasOpenEvidence,
+  hasListingAction,
+  modelHasOpenClaims,
+  listingMatchesAccess,
+  nonEmpty,
+  parseTimestamp,
+  routeDeadlineMs,
+} from './listing-access.ts';
 import { compareStableIds } from './stable-order.ts';
 import {
   areWeightsValid,
@@ -208,31 +217,12 @@ interface CatalogData {
   readonly ratingByModel: ReadonlyMap<string, 'rated' | 'unrated'>;
 }
 
-function parseTimestamp(value: string | undefined): number | null {
-  if (value === undefined) return null;
-  const ms = utcMillis(value);
-  return Number.isFinite(ms) ? ms : null;
-}
+type ScoreEvidenceData = Pick<CatalogData, 'releaseAsOfMs' | 'evidenceById' | 'sourcesById'>;
 
-function nonEmpty(value: string | undefined): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-function hasTokenPrice(listing: Listing): boolean {
-  return listing.offer.inputPerMillion != null || listing.offer.outputPerMillion != null;
-}
-
-function hasDatedBillingTerms(listing: Listing, releaseAsOfMs: number): boolean {
-  if (nonEmpty(listing.offer.terms)) return true;
-  if (!hasTokenPrice(listing)) return false;
-  if (!nonEmpty(listing.offer.currency)) return false;
-  const priceCheckedAtMs = parseTimestamp(listing.offer.priceCheckedAt);
-  return priceCheckedAtMs !== null && priceCheckedAtMs <= releaseAsOfMs;
-}
-
-function scoreHasRankingEvidence(
+export function scoreEvidenceAllows(
   score: Score,
-  data: CatalogData,
+  data: ScoreEvidenceData,
+  use: 'display' | 'ranking',
 ): boolean {
   if (score.evidenceIds.length === 0) return false;
   for (const evidenceId of score.evidenceIds) {
@@ -244,7 +234,7 @@ function scoreHasRankingEvidence(
     let sourceId: string | undefined = evidence.sourceId;
     while (sourceId) {
       const source = data.sourcesById.get(sourceId);
-      if (!source?.permissions.ranking || visited.has(sourceId)) return false;
+      if (!source?.permissions[use] || visited.has(sourceId)) return false;
       visited.add(sourceId);
       sourceId = source.intermediaryOf;
     }
@@ -252,14 +242,14 @@ function scoreHasRankingEvidence(
   return true;
 }
 
-function scoreIsRankable(score: Score, benchmark: Benchmark, data: CatalogData): boolean {
+export function scoreIsRankable(score: Score, benchmark: Benchmark, data: ScoreEvidenceData): boolean {
   if (!Number.isFinite(score.value)) return false;
   if (!benchmark.variants.includes(score.variant)) return false;
   const [minimum, maximum] = benchmark.allowedRange;
   if (score.value < minimum || score.value > maximum) return false;
   const evaluatedAtMs = parseTimestamp(score.evaluatedAt);
   if (evaluatedAtMs === null || evaluatedAtMs > data.releaseAsOfMs) return false;
-  return scoreHasRankingEvidence(score, data);
+  return scoreEvidenceAllows(score, data, 'ranking');
 }
 
 function buildCatalogData(catalog: Catalog, releaseAsOfMs: number): CatalogData {
@@ -518,70 +508,6 @@ interface ViewRouteEvaluation {
 
 type RoutingByView = Record<AccessView, ViewRouteEvaluation>;
 
-function listingMatchesAccess(
-  listing: Listing,
-  access: AccessView,
-  releaseAsOfMs: number,
-): boolean {
-  const cloudRoute = listing.hosting === 'cloud' && listing.accessMethod !== 'local';
-  if (access === 'free') {
-    return (
-      cloudRoute && listing.billingType === 'free' && nonEmpty(listing.offer.freeSubtype)
-    );
-  }
-  if (access === 'open') {
-    return listing.accessMethod === 'local' && listing.hosting === 'self-host';
-  }
-  return (
-    cloudRoute &&
-    (listing.billingType === 'paid' || listing.billingType === 'subscription') &&
-    hasDatedBillingTerms(listing, releaseAsOfMs)
-  );
-}
-
-const OPEN_CLAIM_FIELDS = ['weights', 'license', 'selfHostDifficulty'] as const;
-const OPEN_CLAIM_FIELD_SET: ReadonlySet<string> = new Set(OPEN_CLAIM_FIELDS);
-
-function hasOpenEvidence(model: Model, data: CatalogData): boolean {
-  const covered = new Set<string>();
-  for (const evidenceId of model.evidenceIds) {
-    const evidence = data.evidenceById.get(evidenceId);
-    if (!evidence) return false;
-    for (const field of evidence.fields) {
-      if (OPEN_CLAIM_FIELD_SET.has(field)) covered.add(field);
-    }
-  }
-  return OPEN_CLAIM_FIELDS.every((field) => covered.has(field));
-}
-
-function openSourceDeadlines(
-  listing: Listing,
-  model: Model,
-  data: CatalogData,
-): number[] | null {
-  const deadlines: number[] = [];
-  const selfHostLimitMs = REVIEW_LIMITS_DAYS.selfHostAndLicense * DAY_MS;
-
-  const offerSource = data.sourcesById.get(listing.offer.sourceId);
-  if (!offerSource) return null;
-  const offerReviewedAtMs = parseTimestamp(offerSource.reviewedAt);
-  if (offerReviewedAtMs === null) return null;
-  deadlines.push(offerReviewedAtMs + selfHostLimitMs);
-
-  for (const evidenceId of model.evidenceIds) {
-    const evidence = data.evidenceById.get(evidenceId);
-    if (!evidence) return null;
-    if (!evidence.fields.some((field) => OPEN_CLAIM_FIELD_SET.has(field))) continue;
-    const source = data.sourcesById.get(evidence.sourceId);
-    if (!source) return null;
-    const reviewedAtMs = parseTimestamp(source.reviewedAt);
-    if (reviewedAtMs === null) return null;
-    deadlines.push(reviewedAtMs + selfHostLimitMs);
-  }
-
-  return deadlines;
-}
-
 type ListingRouteResult =
   | { readonly ok: true; readonly verifiedAtMs: number; readonly validUntilMs: number }
   | { readonly ok: false; readonly reason: RouteFailureReason };
@@ -596,19 +522,12 @@ function routeRequirementFailures(
 ): RouteFailureReason[] {
   const failures: RouteFailureReason[] = [];
   if (listing.status !== 'active' && listing.status !== 'beta') failures.push('lifecycle_ineligible');
-  if (access === 'open' && !(model.weightsUrl && model.licenseName && model.licenseUrl &&
-    model.licenseCategory && model.selfHostDifficulty && hasOpenEvidence(model, data))) {
+  if (access === 'open' && !(modelHasOpenClaims(model) && hasOpenEvidence(model, data.evidenceById))) {
     failures.push('missing_self_host_evidence');
   }
   if (!nonEmpty(listing.mainLimit)) failures.push('limit_missing');
 
-  const isLocal = listing.accessMethod === 'local';
-  const hasAction = isLocal
-    ? Array.isArray(listing.setupSteps) &&
-      listing.setupSteps.length > 0 &&
-      listing.setupSteps.every((step) => nonEmpty(step))
-    : nonEmpty(listing.useUrl);
-  if (!hasAction) failures.push('route_not_actionable');
+  if (!hasListingAction(listing)) failures.push('route_not_actionable');
 
   if (!usable.requiredCapabilities.every((capability) =>
     listing.capabilities.includes(capability))) {
@@ -618,34 +537,6 @@ function routeRequirementFailures(
     failures.push('variant_unavailable');
   }
   return failures;
-}
-
-function routeDeadlineMs(
-  listing: Listing,
-  model: Model,
-  access: AccessView,
-  data: CatalogData,
-  verifiedAtMs: number,
-  reviewByMs: number,
-): number | null {
-  const deadlines = [reviewByMs];
-  for (const date of [listing.offer.expiresAt, listing.retiresAt, model.retiresAt]) {
-    if (date !== undefined) deadlines.push(utcMillis(date));
-  }
-  if (access === 'free') deadlines.push(verifiedAtMs + REVIEW_LIMITS_DAYS.freeOffer * DAY_MS);
-  if (access === 'paid' && hasTokenPrice(listing)) {
-    const checked = parseTimestamp(listing.offer.priceCheckedAt);
-    if (checked === null || checked > data.releaseAsOfMs) return null;
-    deadlines.push(checked + REVIEW_LIMITS_DAYS.tokenPrice * DAY_MS);
-  }
-  if (access === 'open') {
-    deadlines.push(verifiedAtMs + REVIEW_LIMITS_DAYS.selfHostAndLicense * DAY_MS);
-    const reviews = openSourceDeadlines(listing, model, data);
-    if (reviews === null) return null;
-    deadlines.push(...reviews);
-  }
-
-  return Math.min(...deadlines);
 }
 
 function evaluateListingRoute(

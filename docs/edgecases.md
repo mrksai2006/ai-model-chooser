@@ -111,6 +111,17 @@ Use the case IDs in tests and review notes. The work-block references point to t
 | EC-31 | A model has no qualifying alternative, or a visitor follows an obsolete model URL. | Exclude the current model from alternatives. Link to the filtered catalog if none remain. The 404 page offers working Home and Models links. | Direct-link tests |
 | EC-32 | No email client is configured, or a page contains a visitor's search terms. | Provide a copyable correction template with the subject `Data correction: <Model Name>` and exactly two body lines: `Model: <Model Name>` and `What's wrong: `. Explain sender-address disclosure and omit search text and personal details. | Manual review |
 | EC-33 | Imported labels contain markup, or a free cloud route accepts personal documents. | Render imported text literally. Validate destination URLs and show the personal-information warning before leaving. Do not collect prompts or uploads on the chooser. | Browser inspection |
+| EC-120 | A visitor searches with mixed case, extra spaces, punctuation, regex-like text such as `.*` or `[`, markup characters, or a provider name that belongs to an otherwise matching listing. | Match model, developer and provider names locally as literal, case-insensitive text, never as regular expressions or markup. Match provider names through current listings under the active listing-level conditions, and keep query text out of URLs, storage, logs and requests. | Search fixtures with punctuation, regex syntax, markup, whitespace and provider-only matches; inspect traffic and storage. |
+| EC-121 | A model's listings split attributes across routes: a Free text-only route that trains on data at 128k context, a Paid Vision route at 200k that does not train, and a restricted Self-host route with unknown difficulty. | Require one listing to satisfy every selected listing-level condition before grouping by model: access/subtype, provider tag, capabilities including Self-host and Long context, at least 200,000 tokens, lifecycle, Cloud/Self-host, training policy, license category and difficulty. Apply OR within a categorical group and AND across groups, never borrow values from another listing, and do not match unknown values to a known filter. | Multi-route fixtures combining privacy, context, capability, lifecycle, Free and Open metadata with matching and cross-listing controls. |
+| EC-122 | Models have decimal prices in different currencies or billing units, one-component or unknown prices, equal matching-listing values, or the sort switches between input and output price. | Sort by the numeric decimal value of the matching current listing's selected price component, never as text, so `9` precedes `100`. Compare only same-unit, same-currency amounts; put other currencies, subscription-only terms and missing components last without inventing conversions, show which offer and currency supplied the value, and break ties by stable ID. Switching input/output must not mix the other component. | Price-sort fixtures with decimal precision, `9`/`10`/`100`, mixed currencies and billing units, single-component and tied values. |
+| EC-123 | No approved catalog exists, a valid catalog yields no matches for the active search/filters, or an unknown model slug is requested. | Show a distinct pending state for absent reviewed data and a zero-result state with count and reset for unmatched search/filters. Invent no model cards, counts, dates, facets or pages; generate detail routes only for canonical approved slugs and send obsolete slugs to 404 recovery. With valid data, list every model once by default. | Pre-data build plus a synthetic catalog with zero matches, an obsolete slug and a with/without-JavaScript check. |
+| EC-124 | One provider has several plans or routes for a model, such as a Free web chat, Paid API and local self-host setup with different prices, limits, capabilities, privacy terms and status. | Group the model page by provider and route while keeping each plan's own facts, evidence and action together. Never collapse distinct plans into one set of terms or apply a current route's badge or action to an expired, Retiring or Deprecated route; keep the latter clearly labeled and dated outside current actions. | Same-provider multi-plan fixture with distinct terms and one expired or deprecated route; inspect groups, disclosures and destinations. |
+| EC-125 | A model has approved scores across several benchmarks, units, protocols, versions, variants and runs, including independent and self-reported results and a score permitted for display but not ranking. | Show each permitted raw score in its original unit with benchmark/version, protocol, variant or effort, source type, result date and its own citation. Keep independent and self-reported results distinct and distinguish display-only evidence from rating evidence; never pick a best run, average or convert unlike units, or give an Unrated model a performance rank. | Shuffled multi-unit, multi-variant, multiple-run and display-only versus ranking-restricted score fixtures. |
+| EC-126 | A provider rechecks an unchanged listing, a release is rebuilt at a later wall-clock time, or a correction changes a price, license, capability or lifecycle date. | Derive the model page's last-update date from the latest approved substantive change to that model or its listings, not from build time or a verification-date-only refresh. A corrected fact advances it; an unchanged recheck leaves it stable, and the header shows the approved lifecycle and known retirement date. | Two fixed-clock releases, one changing only check dates and one changing a substantive fact; compare update dates and lifecycle labels. |
+| EC-127 | A model qualifies in several tasks and views with different competitors, has no qualifying alternative in one context, or an offer expires while its detail page stays open. | Build alternatives per task and access view from the same current candidates and expiry rules as Home, excluding the current model. Label the task and access for each alternative, deduplicate multiple routes for one model, keep contexts independent when one has no alternative and link to that filtered catalog, and refresh on expiry. | Multi-task/multi-view fixture with overlapping and empty alternative sets, plus an F2 cutoff before and after expiry. |
+| EC-128 | A release selects recipe v2 while v1 remains, a task lacks a valid recipe, or supporting copy is edited separately from release data. | Generate methodology weights, evaluation IDs, caveats, proxy limitations, attribution, policy limits and versions from the same selected recipes and shared constants used by recommendations and “Why”. Explain missing or invalid recipes without inventing weights, never show stale hard-coded claims, and serve the methodology, About and Disclaimer content as readable static HTML without JavaScript. | Recipe v1/v2, missing-recipe and changed-caveat fixtures; compare release data, Home “Why” and supporting pages with scripts disabled. |
+| EC-129 | A model name in the correction link contains `&`, `#`, `?`, `%`, quotes or Unicode. | Encode the `mailto:` subject and body so decoding yields exactly `Data correction: <Model Name>` and the two body lines `Model: <Model Name>` and `What's wrong: `, without injected fields or altered names. Keep the copyable fallback identical and exclude search text, private details and stored submissions. | URI decode/browser inspection of link and fallback for special-character and Unicode model names with no mail handler. |
+| EC-130 | An unknown, obsolete or malformed URL is requested under the project subpath, including a path or query containing markup, encoded separators or a search term. | Serve the static 404 page with working Home and Models links under the base path. Do not reflect the unknown path, query or fragment as executable or private content; keep generic recovery copy, work without JavaScript and avoid storage or requests carrying the request text. | Preview requests for malformed, encoded and obsolete paths with markup/query under `/ai-model-chooser/`; inspect response, DOM, links, storage and traffic. |
 
 **Weekly history, exports, and deployment** · P7.1–P8.4 · [Architecture §8](./architecture.md#8-weekly-history-and-downloads) and [§10](./architecture.md#10-build-deployment-and-recovery)
 
@@ -570,6 +581,87 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Expected:** Freshness checks use the browser’s actual time. A synthetic preview opened after its route cutoffs should show zero picks and the expired-offer explanation, while a check intended to verify build-time picks must pin the browser clock to `T0`. [The Time rules](./architecture.md#72-verification-and-expiry) do not exempt previews or fixtures.
 - **Observed:** EV5-09 expected Writing/Resume Free to contain E, C and A after choosing Free, but the browser reported 0 picks because every fixture route had expired months earlier. Pinning the browser clock to `T0` restored the three expected picks and the paid empty view remained empty.
 - **Cause and resolution:** The fixture’s dates come from `T0`, while `watchRecommendations` compares against `Date.now()`; the test accidentally combined them with the real date. Direct-link, empty-view and history tests now set Playwright’s clock to `T0`, while late-load and expiry checks intentionally advance or fix the controlled clock. EV5-09 and EV5-20 pass with their clocks pinned; EV5-05 and the expiry checks cover the intentionally expired case. The unpinned-clock mistake recurred once while adding EV5-19’s valid-fragment check and was corrected before the final run.
+
+### DB-040 - Catalog controls were disconnected from their data
+
+**2026-12-20 · P6.2–P6.3 · Verified · EC-27, EC-127**
+
+- **Reproduce:** Open the synthetic Phase 6 catalog at `2026-01-05T12:00:00Z` and check Free and Vision. Open a model and advance its clock past a cutoff.
+- **Expected:** The result count, offers and model actions reflect the active filters and time.
+- **Observed:** The initial catalog still showed all 16 cards. Both clients looked for JSON inside their roots while the templates emitted it outside the layout. An early fix also changed the URL on ordinary checkbox changes.
+- **Cause and resolution:** Place each escaped payload inside its enhancement root and expose an explicit filter link. Search stays private, and reset clears the fragment. EV6-19 passed in the isolated previews.
+
+### DB-041 - A provider search could display another provider's price
+
+**2026-12-20 · P6.1–P6.2 · Verified · EC-25, EC-120**
+
+- **Reproduce:** Give one model two paid providers. Search only for the older, more expensive provider, then sort by context or input price.
+- **Expected:** The identified provider supplies the displayed offer and sort key.
+- **Observed:** Matching the provider admitted the whole model, leaving an unrelated, cheaper route available for sorting.
+- **Cause and resolution:** Narrow the candidate listings on a provider-only hit before selecting an offer. EV6-20 passed for all four tested sorts.
+
+### DB-042 - Unknown context and explicit non-commercial terms lacked input values
+
+**2026-12-20 · P6.1 · Verified · EC-24, EC-121**
+
+- **Reproduce:** Validate an unknown context and a reviewed non-commercial license, then compare a proprietary license without that explicit restriction.
+- **Expected:** Unknown context cannot match Long context. Only an explicit non-commercial classification supplies that filter.
+- **Observed:** Schema 1.1.0 required a positive count and lacked a non-commercial category. An early projection inferred the latter from proprietary status alone.
+- **Cause and resolution:** Schema 1.2.0 adds the two representations. Older inputs keep their original validation. EV6-21 passed through validation, indexing and matching.
+
+### DB-043 — Filter fragments can split a provider ID or admit an inherited key
+
+**2026-12-20 · P6.2 · Verified · EC-27 · [EV6-22](./evals.md#phase-6-review-checks)**
+
+- **Reproduce:** Share Free and Paid with provider ID `A&B=1,Case` and Context sort. Append `access=constructor&sort=constructor&q=secret&provider=gone` before parsing against the original provider list.
+- **Expected:** Preserve the exact provider ID and valid selections. Discard unknown providers, invalid values and free text.
+- **Observed:** The initial fragment code joined provider IDs with commas, normalized their case and looked up aliases on ordinary objects. Delimiters could split one ID, and `constructor` could resolve to an inherited property.
+- **Resolution and evidence:** `catalog-fragment.ts` encodes each provider separately and matches decoded IDs against the release list. The focused round-trip test in `tests/unit/phase-6.test.ts` passed.
+
+### DB-044 — A second weights link could outlive local setup eligibility
+
+**2026-12-20 · P6.3 · Verified · EC-124 · [EV6-23](./evals.md#phase-6-review-checks)**
+
+- **Reproduce:** In `detailCatalog()`, set `install` to expire at `2026-01-05T13:00:00Z`. Open `/models/demo-release/` at noon UTC, expand Setup steps and advance to the cutoff.
+- **Expected:** Offer one download while eligible. At expiry, remove both setup and download actions from the accessible page while retaining the license and dated evidence.
+- **Observed:** The first template linked the weights inside Setup steps and again beside the license. Only the first link was inside the container hidden at expiry.
+- **Resolution and evidence:** The download now lives only inside the current action container. The isolated Chromium preview showed one accessible download before expiry and zero at the cutoff.
+
+### DB-045 — Similar provider names can receive another provider's Free tag
+
+**2026-12-20 · P6.1 · Verified · EC-121 · [EV6-24](./evals.md#phase-6-review-checks)**
+
+- **Reproduce:** Call `providerFreeTag` with `freeProvider: true` for `OpenRouter`, `NotOpenRouter`, `Google AI Studio` and `Google AI Research`.
+- **Expected:** Only the two recognized providers receive their named tags. The unrelated synthetic providers belong to Other.
+- **Observed:** The direct check returned `openrouter` for `NotOpenRouter` and `google-ai-studio` for `Google AI Research`. Selecting either tag could therefore include an unrelated listing.
+- **Cause and resolution:** `catalog-query.ts` tested substrings, including the broad phrase `google ai`. It now normalizes case and whitespace and requires an exact reviewed name or the documented alias `open router`. The focused test in `tests/unit/phase-6.test.ts` returns `openrouter`, `other`, `google-ai-studio`, `other` and still accepts `  OPEN   ROUTER `.
+
+### DB-046 — Re-observing an unchanged price advances the substantive update date
+
+**2026-12-20 · P6.3 · Verified · EC-126 · [EV6-25](./evals.md#phase-6-review-checks)**
+
+- **Reproduce:** Start with `detailCatalog()`. Advance `release.asOf`, `pay`'s `verifiedAt` and `priceCheckedAt`, and its price citation's `observedAt` from `2026-01-05T12:00:00Z` to `2026-01-07T12:00:00Z`. Keep the price and all other facts unchanged.
+- **Expected:** The check and citation dates advance. The model's last substantive update stays on January 5.
+- **Observed:** The synthetic release passed validation, but `modelDetailBuilder` moved `featured.lastUpdateAt` to January 7. The existing check-date regression keeps `observedAt` fixed and misses this case.
+- **Cause and resolution:** The builder inferred the change date from the latest observation or evaluation, so a recheck looked like a correction. Schema `1.2.0` now carries an optional `Model.lastSubstantiveAt`; approval compares the model's facts with the previous release and preserves the earlier date when nothing substantive changed. The builder reads that recorded date and only falls back to dated claims when none exists. The approval-boundary test in `tests/unit/phase-6.test.ts` keeps `featured` on January 5 for the unchanged recheck and moves it to January 7 when the price changes, while `second` stays on January 5.
+
+### DB-047 — A focused alternative can disappear without a keyboard destination
+
+**2026-12-20 · P6.3 · Verified · EC-30, EC-127 · [EV6-26](./evals.md#phase-6-review-checks)**
+
+- **Reproduce:** In `detailCatalog()`, expire both `second-web` and `second-tool` at `2026-01-05T13:00:00Z`. At noon UTC, focus `second` in the featured model's Chat · Free alternatives. Advance to the cutoff without reloading.
+- **Expected:** When the last alternative disappears, transfer its focus to the newly visible filtered-catalog link in that context.
+- **Observed:** Chromium displayed the fallback, but focus stayed briefly on the hidden `second` link and then fell back to the document body. In a control run, focus on Report wrong data stayed in place.
+- **Cause and resolution:** `refreshAlternatives` toggled visibility without a focus handoff. It now detects focus inside an item it is hiding, or inside a fallback that alternatives replace, and moves focus to the first visible alternative or the filtered-catalog link. The two Playwright cases in `tests/e2e/phase-6-pages.spec.ts` confirm the fallback is focused after the cutoff and that focus on Report wrong data is left untouched.
+
+### DB-048 — A Windows fixture preview can fail across drives
+
+**2026-12-20 · P6.3 verification · Verified workaround · [EV6-27](./evals.md#phase-6-review-checks)**
+
+- **Reproduce:** With the repository on `D:`, build the isolated detail preview into a temporary output directory on `C:` using `homePreview`.
+- **Expected:** The preview serves the synthetic model page independently of production `dist/`.
+- **Observed:** Astro failed before serving the page. Moving the generated stylesheet from `.astro/.prerender/` to the other drive raised `EXDEV`.
+- **Resolution and evidence:** Build into a unique same-drive directory under `test-results/`, as Playwright's `info.outputPath()` does. The same fixture then built and loaded in Chromium. This is a preview setup constraint, not a model-page failure.
 
 ### Recording a new case
 

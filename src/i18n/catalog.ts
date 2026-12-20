@@ -1,0 +1,107 @@
+import type {
+  CatalogAccess,
+  CatalogCapability,
+  CatalogDifficulty,
+  CatalogFreeSubtype,
+  CatalogHosting,
+  CatalogLicenseCategory,
+  CatalogLifecycle,
+  CatalogProviderTag,
+  CatalogRating,
+  CatalogSort,
+  CatalogTrainingPolicy,
+} from '../domain/catalog-query';
+
+export const catalog = {
+  search: 'Search models',
+  sort: 'Sort by',
+  sortOptions: {
+    name: 'Alphabetical',
+    verified: 'Most recently verified',
+    context: 'Context length',
+    'input-price': 'Input price',
+    'output-price': 'Output price',
+  } satisfies Record<CatalogSort, string>,
+  filters: {
+    access: 'Access',
+    freeSubtype: 'Free subtype',
+    providerTag: 'Provider tags',
+    license: 'License',
+    difficulty: 'Self-host difficulty',
+    capabilities: 'Capabilities',
+    tasks: 'Task tags',
+    rating: 'Rating',
+    lifecycle: 'Lifecycle',
+    hosting: 'Hosting',
+    training: 'Trains on data?',
+    provider: 'Provider',
+  },
+  access: {
+    free: 'Free',
+    open: 'Open',
+    paid: 'Paid',
+  } satisfies Record<CatalogAccess, string>,
+  freeSubtypes: {
+    'always-free': 'Always-free',
+    'rate-limited': 'Free with rate limits',
+    'free-tier': 'Free tier',
+  } satisfies Record<CatalogFreeSubtype, string>,
+  providerTags: {
+    opencode: 'via OpenCode',
+    openrouter: 'via OpenRouter',
+    nvidia: 'via NVIDIA',
+    'google-ai-studio': 'via Google AI Studio',
+    other: 'Other',
+  } satisfies Record<CatalogProviderTag, string>,
+  licenses: {
+    'commercial-ok': 'Commercial OK',
+    restricted: 'Restricted',
+    'non-commercial': 'Non-commercial',
+  } satisfies Record<CatalogLicenseCategory, string>,
+  difficulties: {
+    easy: 'Easy',
+    moderate: 'Medium',
+    hard: 'Hard',
+  } satisfies Record<CatalogDifficulty, string>,
+  capabilities: {
+    reasoning: 'Reasoning',
+    'tool-calling': 'Tool-calling',
+    'structured-output': 'Structured output',
+    vision: 'Vision',
+    'long-context': 'Long context',
+    'self-host': 'Self-host',
+  } satisfies Record<CatalogCapability, string>,
+  training: {
+    yes: 'Yes',
+    no: 'No',
+    unknown: 'Unknown',
+  } satisfies Record<CatalogTrainingPolicy, string>,
+  rating: { rated: 'Rated', unrated: 'Unrated' } satisfies Record<CatalogRating, string>,
+  lifecycle: {
+    active: 'Active',
+    beta: 'Beta',
+    deprecated: 'Deprecated',
+    retiring: 'Retiring',
+  } satisfies Record<CatalogLifecycle, string>,
+  hosting: {
+    cloud: 'Cloud',
+    'self-host': 'Self-host',
+  } satisfies Record<CatalogHosting, string>,
+  reset: 'Reset',
+  retired: 'Retired',
+  price: { input: 'Input', output: 'Output' },
+  matchingOffer: 'Matching offer',
+  noCurrentOffer: 'No current offer. Check the model page for dated reference entries.',
+  empty: 'No models match these filters or search.',
+  checked: 'Checked',
+  pricesChecked: 'Prices checked',
+  context: 'Context',
+  tokens: 'tokens',
+  capabilitiesLabel: 'Capabilities',
+  noCapabilities: 'None listed',
+  openDetails: 'View model details',
+};
+
+export function modelCount(count: number) {
+  return `${count} ${count === 1 ? 'model' : 'models'}`;
+}

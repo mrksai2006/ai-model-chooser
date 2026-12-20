@@ -1,0 +1,21 @@
+---
+import { ROUTES } from '../build/routes';
+import { en } from '../i18n/en';
+import SiteLayout from '../layouts/SiteLayout.astro';
+---
+
+<SiteLayout page="notFound">
+  <div class="max-w-xl">
+    <h1 class="text-5xl leading-[1.05] font-bold tracking-[-0.055em] sm:text-6xl">
+      {en.notFound.heading}
+    </h1>
+    <p class="mt-5 text-lg text-muted">
+      The page you requested is not available. Use the links below to return to the guide or browse
+      the dated model catalog.
+    </p>
+    <p class="mt-6 flex flex-wrap gap-4 font-semibold">
+      <a href={ROUTES.home.href} class="text-accent underline underline-offset-4">Home</a>
+      <a href={ROUTES.models.href} class="text-accent underline underline-offset-4">Browse all models</a>
+    </p>
+  </div>
+</SiteLayout>

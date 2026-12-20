@@ -1,6 +1,6 @@
 ---
 import type { HomeIndex } from '../build/home-index';
-import { ROUTES } from '../build/routes';
+import { modelPath, ROUTES } from '../build/routes';
 import { ACCESS_VIEWS, MAX_PICKS, TASK_IDS } from '../domain/home-picks';
 import { en } from '../i18n/en';
 import { home, pickCount, timestamp } from '../i18n/home';
@@ -62,7 +62,11 @@ const exclusions: Record<string, string> = home.exclusions;
         {index && entries.map(({ modelId, whyId, listingIds }, rank) => (
           <article hidden={rank >= MAX_PICKS} data-model={modelId} data-task-fit={index.reasons[whyId].taskFit}
             class="min-w-0 rounded-2xl border border-line bg-white p-5 wrap-anywhere">
-            <h3 class="text-xl font-semibold">{index.models[modelId].name}</h3>
+            <h3 class="text-xl font-semibold">
+              <a href={modelPath(index.models[modelId].slug)} class="hover:text-accent hover:underline">
+                {index.models[modelId].name}
+              </a>
+            </h3>
             {index.models[modelId].lifecycle === 'beta' && <p>{home.beta}</p>}
             {index.reasons[whyId].tied && <p>{home.tied}</p>}
             {index.reasons[whyId].groupSize === 1 && <p>{home.singleton}</p>}

@@ -1,0 +1,39 @@
+---
+import { correctionTemplate } from '../domain/correction';
+
+interface Props {
+  modelName: string;
+  heading?: boolean;
+}
+
+const { modelName, heading = false } = Astro.props;
+const template = correctionTemplate(modelName);
+---
+
+<section data-correction class="rounded-xl border border-line bg-paper p-4 text-sm leading-relaxed">
+  {heading && <h2 class="text-xl font-bold tracking-tight">Report wrong data</h2>}
+  <p class:list={[heading ? 'mt-2' : '']}>
+    <a
+      href={template.href}
+      data-correction-mailto
+      class="inline-block rounded-lg bg-accent px-4 py-2.5 font-semibold text-white hover:bg-ink"
+    >
+      Report wrong data
+    </a>
+  </p>
+  <p class="mt-3 text-muted">
+    Opens your email app with a prefilled message. Sending email shares your email address with the
+    recipient; include a public source link and no sensitive information.
+  </p>
+  <div data-correction-fallback class="mt-4 rounded-lg border border-line bg-white p-3">
+    <p class="font-semibold">Copyable email template</p>
+    <p>To: {template.address}</p>
+    {template.address.endsWith('.example') && (
+      <p>The public mailbox is pending confirmation. This preview address cannot receive email.</p>
+    )}
+    <p class="mt-2 text-muted">
+      Subject: <span data-correction-subject>{template.subject}</span>
+    </p>
+    <pre data-correction-body class="mt-1 whitespace-pre-wrap font-mono text-sm">{template.body}</pre>
+  </div>
+</section>

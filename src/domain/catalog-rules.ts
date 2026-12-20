@@ -212,13 +212,34 @@ function checkOfferTerms(listing: Listing, report: Report): void {
 }
 
 export function checkCatalogRules(data: Catalog, production: boolean, report: Report): void {
+  if (data.release.schemaVersion !== '1.2.0') {
+    for (const model of data.models) {
+      if (model.licenseCategory === 'non-commercial') {
+        report('models', model.id, 'licenseCategory', 'non-commercial requires schema 1.2.0');
+      }
+    }
+    for (const listing of data.listings) {
+      if (listing.contextTokens === null) {
+        report('listings', listing.id, 'contextTokens', 'unknown context requires schema 1.2.0');
+      }
+    }
+  }
   if (production && data.release.fixture) {
     report('release', data.release.releaseId, 'fixture', 'fixture releases are not allowed in production');
   }
 
   const index = indexCatalog(data, report);
   const asOf = utcMillis(data.release.asOf);
-  for (const model of data.models) checkEvidence('models', model, [], index.evidence, report);
+  for (const model of data.models) {
+    checkEvidence('models', model, [], index.evidence, report);
+    if (model.lastSubstantiveAt !== undefined) {
+      if (data.release.schemaVersion !== '1.2.0') {
+        report('models', model.id, 'lastSubstantiveAt', 'change dates require schema 1.2.0');
+      } else if (utcMillis(model.lastSubstantiveAt) > asOf) {
+        report('models', model.id, 'lastSubstantiveAt', 'change date must not be after release.asOf');
+      }
+    }
+  }
   for (const listing of data.listings) checkListing(listing, index, report);
   for (const score of data.scores) checkScore(score, index, report);
   for (const record of data.evidence) {
