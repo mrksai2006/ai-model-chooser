@@ -788,6 +788,46 @@ function sortedRecord<T>(record: Readonly<Record<string, T>>): Record<string, T>
   return Object.fromEntries(Object.keys(record).sort(compareStableIds).map((id) => [id, record[id]]));
 }
 
+function summarizeListing(
+  listing: Listing,
+  provider: string,
+  validUntilMs: number,
+): RecommendationListing {
+  return {
+    hosting: listing.hosting,
+    signupRequired: listing.signupRequired,
+    trainingPolicy: listing.trainingPolicy,
+    providerId: listing.providerId,
+    status: listing.status,
+    useUrl: listing.useUrl ?? null,
+    setupSteps: [...(listing.setupSteps ?? [])],
+    billingType: listing.billingType,
+    freeSubtype: listing.offer.freeSubtype ?? null,
+    inputPerMillion: listing.offer.inputPerMillion ?? null,
+    outputPerMillion: listing.offer.outputPerMillion ?? null,
+    currency: listing.offer.currency ?? null,
+    priceCheckedAt: listing.offer.priceCheckedAt ?? null,
+    provider,
+    route: listing.accessMethod,
+    terms: listing.offer.terms ?? null,
+    limit: listing.mainLimit,
+    verifiedAt: listing.offer.verifiedAt,
+    validUntil: new Date(validUntilMs).toISOString(),
+    evidenceIds: [...listing.evidenceIds].sort(compareStableIds),
+  };
+}
+
+function summarizeSelfHost(model: Model): NonNullable<CatalogSummary['selfHost']> {
+  return {
+    licenseName: model.licenseName,
+    licenseUrl: model.licenseUrl,
+    licenseCategory: model.licenseCategory,
+    weightsUrl: model.weightsUrl,
+    selfHostDifficulty: model.selfHostDifficulty,
+    evidenceIds: [...model.evidenceIds].sort(compareStableIds),
+  };
+}
+
 interface CandidateInfo extends ScoredModel {
   readonly whyId: string;
   readonly outcome: GroupModelOutcome;
@@ -882,28 +922,9 @@ export function recommendCatalog(
   const registerListing = (listing: Listing, validUntilMs: number): void => {
     if (listings[listing.id] !== undefined) return;
     const provider = data.providersById.get(listing.providerId);
-    listings[listing.id] = {
-      hosting: listing.hosting,
-      signupRequired: listing.signupRequired,
-      trainingPolicy: listing.trainingPolicy,
-      providerId: listing.providerId,
-      status: listing.status,
-      useUrl: listing.useUrl ?? null,
-      setupSteps: [...(listing.setupSteps ?? [])],
-      billingType: listing.billingType,
-      freeSubtype: listing.offer.freeSubtype ?? null,
-      inputPerMillion: listing.offer.inputPerMillion ?? null,
-      outputPerMillion: listing.offer.outputPerMillion ?? null,
-      currency: listing.offer.currency ?? null,
-      priceCheckedAt: listing.offer.priceCheckedAt ?? null,
-      provider: provider?.name ?? listing.providerId,
-      route: listing.accessMethod,
-      terms: listing.offer.terms ?? null,
-      limit: listing.mainLimit,
-      verifiedAt: listing.offer.verifiedAt,
-      validUntil: new Date(validUntilMs).toISOString(),
-      evidenceIds: [...listing.evidenceIds].sort(compareStableIds),
-    };
+    listings[listing.id] = summarizeListing(
+      listing, provider?.name ?? listing.providerId, validUntilMs,
+    );
     for (const evidenceId of listing.evidenceIds) registerEvidence(evidenceId);
   };
 
@@ -1060,12 +1081,7 @@ export function recommendCatalog(
     compareStableIds(a.id, b.id),
   );
   for (const model of orderedModels) {
-    const selfHost = openModels.has(model.id) ? {
-      licenseName: model.licenseName, licenseUrl: model.licenseUrl,
-      licenseCategory: model.licenseCategory, weightsUrl: model.weightsUrl,
-      selfHostDifficulty: model.selfHostDifficulty,
-      evidenceIds: [...model.evidenceIds].sort(compareStableIds),
-    } : undefined;
+    const selfHost = openModels.has(model.id) ? summarizeSelfHost(model) : undefined;
     selfHost?.evidenceIds.forEach(registerEvidence);
     models[model.id] = {
       selfHost,

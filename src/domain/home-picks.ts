@@ -12,17 +12,19 @@ export interface TimedRoute {
 
 /** Each row is one model, in release order, with preferred providers first. */
 export function selectPicks(rows: readonly (readonly TimedRoute[])[], nowMs: number) {
+  const currentRoutes = rows.map(routes => routes.find(route =>
+    isCurrent(route.verifiedAtMs, route.validUntilMs, nowMs)));
   const picks = new Map<number, string>();
   let nextMs = Infinity;
-  let exhausted = 0;
-  rows.forEach((routes, position) => {
-    const route = routes.find(r => isCurrent(r.verifiedAtMs, r.validUntilMs, nowMs));
-    if (!route) {
-      exhausted++;
-    } else if (picks.size < MAX_PICKS) {
-      picks.set(position, route.id);
-      nextMs = Math.min(nextMs, route.validUntilMs);
-    }
-  });
+  for (const [position, route] of currentRoutes.entries()) {
+    if (!route) continue;
+    if (picks.size >= MAX_PICKS) break;
+    picks.set(position, route.id);
+    nextMs = Math.min(nextMs, route.validUntilMs);
+  }
+  const exhausted = currentRoutes.reduce(
+    (count, route) => route ? count : count + 1,
+    0,
+  );
   return { picks, exhausted, nextMs };
 }
