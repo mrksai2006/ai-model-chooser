@@ -1,21 +1,25 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 
-import { formatCatalogIssue } from './src/build/load-catalog.ts';
-import { loadProductionCatalog } from './src/build/production-catalog.ts';
+import { readFileSync } from 'node:fs';
+import { buildExports, EXPORT_FILES } from './src/build/exports.ts';
+import { loadReviewedRelease } from './src/build/release.ts';
 
 function catalogValidation() {
+  let downloads;
   return {
     name: 'catalog-validation',
     hooks: {
       'astro:build:start': () => {
-        const result = loadProductionCatalog();
-        if (result.status !== 'invalid') return;
-
-        const diagnostics = result.issues.map(formatCatalogIssue);
-        throw new Error(
-          `Catalog validation failed for ${result.filePath}:\n${diagnostics.join('\n')}`,
-        );
+        const catalog = loadReviewedRelease();
+        downloads = catalog && buildExports(catalog).files;
+      },
+      'astro:build:done': ({ dir }) => {
+        if (!downloads) return;
+        for (const name of EXPORT_FILES) {
+          const file = new URL(`exports/${name}`, dir);
+          if (readFileSync(file, 'utf8') !== downloads[name]) throw new Error(`Incorrect export: ${name}`);
+        }
       },
     },
   };

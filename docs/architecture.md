@@ -273,6 +273,10 @@ Compare the two most recent distinct weekly snapshots. Match prices and free ter
 
 Before two snapshots exist, or when no eligible changes exist, show **“No changes yet”**. If a week was missed, label the actual comparison dates. A failed fetch or missing field is not proof that an offer ended. Require verified evidence for removals.
 
+To confirm a missing listing, score or model was withdrawn, retain a reviewed `Evidence` record in the new catalog with the exact scope `listing:<id>`, `score:<id>` or `model:<id>`, `fields` including `"removed"`, and a direct citation observed after the previous snapshot and no later than the new release. The weekly comparison checks history rights on the original facts and confirmation. Without that evidence it suppresses the removal. Standalone confirmations belong to history, not current downloads.
+
+Compare decimal prices exactly, ignoring trailing fractional zeros. A unique score comparison follows the evaluation identity across observation IDs; if either week contains multiple matching observations, use stable score IDs to disambiguate them. A retained score ID reassigned to a different evaluation represents a replacement (remove and add), never a numeric delta.
+
 ### 8.2 Exports
 
 Generate `catalog.json` and separate `models.csv`, `listings.csv`, `scores.csv`, and `evidence.csv` files. Join records by stable IDs to avoid multiplying scores by provider count. Publish a manifest with release ID, schema version, units, attribution, and excluded fields or sources.

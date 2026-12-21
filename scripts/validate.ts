@@ -1,5 +1,9 @@
+import { existsSync } from 'node:fs';
+
+import { readSnapshots } from '../src/build/history.ts';
 import { formatCatalogIssue, loadCatalogFile } from '../src/build/load-catalog.ts';
 import { PRODUCTION_CATALOG_PATH } from '../src/build/production-catalog.ts';
+import { checkReleaseFile, RELEASE_PATH } from '../src/build/release.ts';
 
 const USAGE = [
   'Usage: npm run validate -- [--allow-fixtures] [--require-catalog] [catalog.json]',
@@ -7,6 +11,7 @@ const USAGE = [
   'Validates a catalog with production rules by default.',
   'With no file argument, checks data/catalog.json. An absent default catalog is reported and',
   'exits 0 while launch data is pending; --require-catalog makes that absence a failure.',
+  'For release review, --require-catalog also requires matching data/release.json and checks stored weeks.',
   'Use --allow-fixtures only for synthetic Phase 2 test catalogs.',
 ].join('\n');
 
@@ -65,19 +70,31 @@ function main(argv: readonly string[]): number {
 
   const explicitPath = options.filePath !== undefined;
   const filePath = options.filePath ?? PRODUCTION_CATALOG_PATH;
+  const releaseReview = !explicitPath && !options.allowFixtures &&
+    (options.requireCatalog || existsSync(RELEASE_PATH));
   const result = loadCatalogFile(filePath, {
     production: !options.allowFixtures,
+    filterPublicationRights: releaseReview,
   });
 
   // The build treats an absent production catalog as the pre-data state. Mirror that here
   // unless the caller explicitly requires a catalog, for example at release time.
-  if (!result.ok && result.missing === true && !explicitPath && !options.requireCatalog) {
+  if (!result.ok && result.missing && !explicitPath && !options.requireCatalog && !releaseReview) {
     console.log(`No approved production catalog at ${result.filePath}: nothing to validate.`);
     console.log('The site builds without one until reviewed launch data is committed. Use --require-catalog to fail while it is absent.');
     return 0;
   }
 
   if (result.ok) {
+    if (releaseReview) {
+      try {
+        checkReleaseFile(result.data);
+        readSnapshots(result.data);
+      } catch (error) {
+        console.error('Validation failed:', error instanceof Error ? error.message : error);
+        return 1;
+      }
+    }
     const { release, models, listings } = result.data;
     const modelLabel = models.length === 1 ? 'model' : 'models';
     const listingLabel = listings.length === 1 ? 'listing' : 'listings';

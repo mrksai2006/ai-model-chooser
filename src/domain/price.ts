@@ -1,5 +1,18 @@
 export const CANONICAL_DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
 
+/** Compare validated decimal amounts without rounding or treating trailing zeros as significant. */
+export function compareDecimals(a: string, b: string): number {
+  const [aWhole, aFraction = ''] = a.split('.');
+  const [bWhole, bFraction = ''] = b.split('.');
+  if (aWhole.length !== bWhole.length) return aWhole.length - bWhole.length;
+  if (aWhole !== bWhole) return aWhole < bWhole ? -1 : 1;
+  const width = Math.max(aFraction.length, bFraction.length);
+  const aTail = aFraction.padEnd(width, '0');
+  const bTail = bFraction.padEnd(width, '0');
+  if (aTail === bTail) return 0;
+  return aTail < bTail ? -1 : 1;
+}
+
 /**
  * Convert a documented per-token decimal price to a per-million decimal price.
  * String arithmetic is used so no binary floating-point rounding is introduced.

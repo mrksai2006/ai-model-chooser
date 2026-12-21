@@ -12,7 +12,7 @@ export type ProductionCatalogResult =
 export function loadProductionCatalog(
   inputPath: string = PRODUCTION_CATALOG_PATH,
 ): ProductionCatalogResult {
-  const result = loadCatalogFile(inputPath, { production: true });
+  const result = loadCatalogFile(inputPath, { production: true, filterPublicationRights: true });
   if (!result.ok) {
     if (result.missing) {
       return { status: 'absent', filePath: result.filePath };

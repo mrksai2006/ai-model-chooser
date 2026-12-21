@@ -1,0 +1,29 @@
+---
+import { loadProductionCatalog } from '../../build/production-catalog';
+import { PAGE_ROUTES } from '../../build/routes';
+import WeeklyChanges from '../../components/WeeklyChanges.astro';
+import { en } from '../../i18n/en';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+
+const loaded = loadProductionCatalog();
+---
+
+<SiteLayout page="changes">
+  <div class="max-w-3xl space-y-6">
+    <h1 class="text-4xl font-bold tracking-[-0.05em] text-balance sm:text-5xl">
+      {en.changes.heading}
+    </h1>
+    <p class="text-lg text-muted">{en.changes.description}</p>
+
+    <WeeklyChanges catalog={loaded.status === 'valid' ? loaded.data : null} />
+
+    <p class="flex flex-wrap gap-x-5 gap-y-2">
+      <a href={PAGE_ROUTES.exports.href} class="font-semibold text-accent underline underline-offset-4">
+        {PAGE_ROUTES.exports.label}
+      </a>
+      <a href={PAGE_ROUTES.methodology.href} class="font-semibold text-accent underline underline-offset-4">
+        {PAGE_ROUTES.methodology.label}
+      </a>
+    </p>
+  </div>
+</SiteLayout>

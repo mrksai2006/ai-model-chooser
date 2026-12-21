@@ -239,6 +239,7 @@ function routeAccessLabel(listing: ModelDetailListing): string {
                   const expired = isExpiredListing(listing);
                   return (
                     <article
+                      id={`listing-${listing.id}`}
                       data-listing-detail={listing.id}
                       class="rounded-2xl border border-line bg-white p-5 text-sm leading-relaxed"
                     >

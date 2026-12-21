@@ -1,0 +1,64 @@
+---
+import { buildExports, EXPORT_FILES } from '../../build/exports';
+import { sitePath } from '../../build/site-path';
+import { loadProductionCatalog } from '../../build/production-catalog';
+import { PAGE_ROUTES } from '../../build/routes';
+import { en } from '../../i18n/en';
+import { timestamp } from '../../i18n/home';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+
+const loaded = loadProductionCatalog();
+const text = en.exports;
+const manifest = loaded.status === 'valid' ? buildExports(loaded.data).manifest : null;
+---
+
+<SiteLayout page="exports">
+  <div class="max-w-3xl space-y-6">
+    <h1 class="text-4xl font-bold tracking-[-0.05em] text-balance sm:text-5xl">
+      {en.exports.heading}
+    </h1>
+    <p class="text-lg text-muted">{en.exports.description}</p>
+
+    <section aria-labelledby="export-files-heading" class="space-y-3 rounded border border-line p-5">
+      <h2 id="export-files-heading" class="text-xl font-semibold">{text.downloads}</h2>
+      {
+        manifest ? (
+          <>
+            <p>
+              {text.release} <strong>{manifest.releaseId}</strong> · {' '}
+              <time datetime={manifest.releaseDate}>{timestamp(manifest.releaseDate)}</time>
+              {' · '}{text.schema} {manifest.schemaVersion}
+            </p>
+            <ul class="grid gap-2 font-mono text-sm sm:grid-cols-2">
+              {EXPORT_FILES.map(name => <li>
+                <a class="text-accent underline" download={name} href={sitePath(`exports/${name}`)}>{name}</a>
+              </li>)}
+            </ul>
+            <h3 class="font-semibold">{text.units}</h3>
+            <ul>{Object.entries(manifest.units).map(([id, unit]) => <li>{id}: {unit}</li>)}</ul>
+            <h3 class="font-semibold">{text.licenses}</h3>
+            <p>{text.notice}</p>
+            <ul>{manifest.attribution.map(source => <li>
+              <a class="underline" href={source.url}>{source.publisher}</a> · <a class="underline" href={source.termsUrl}>{text.terms}</a>
+              {' — '}{source.attribution}
+            </li>)}</ul>
+            <h3 class="font-semibold">{text.omissions}</h3>
+            {manifest.omissions.length ? <ul>{manifest.omissions.map(item =>
+              <li>{item.section}: {item.id} — {item.reason}</li>)}</ul> : <p>{text.none}</p>}
+          </>
+        ) : (
+          <p class="text-muted">{text.pending}</p>
+        )
+      }
+    </section>
+
+    <p class="flex flex-wrap gap-x-5 gap-y-2">
+      <a href={PAGE_ROUTES.changes.href} class="font-semibold text-accent underline underline-offset-4">
+        {PAGE_ROUTES.changes.label}
+      </a>
+      <a href={PAGE_ROUTES.methodology.href} class="font-semibold text-accent underline underline-offset-4">
+        {PAGE_ROUTES.methodology.label}
+      </a>
+    </p>
+  </div>
+</SiteLayout>

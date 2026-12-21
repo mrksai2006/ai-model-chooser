@@ -114,7 +114,7 @@ async function readJsonFile(filePath: string): Promise<unknown> {
   return JSON.parse(await readFile(filePath, 'utf8')) as unknown;
 }
 
-async function readApprovedCatalog(filePath: string): Promise<Catalog> {
+async function readApprovedCatalog(filePath: string, filterPublicationRights: boolean): Promise<Catalog> {
   let input: unknown;
   try {
     input = await readJsonFile(filePath);
@@ -125,7 +125,7 @@ async function readApprovedCatalog(filePath: string): Promise<Catalog> {
       }`,
     );
   }
-  const validation = validateCatalog(input);
+  const validation = validateCatalog(input, { filterPublicationRights });
   if (!validation.ok) {
     throw new Error(
       `Approved catalog failed validation:\n${validation.issues.map(formatCatalogIssue).join('\n')}`,
@@ -203,7 +203,7 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  const approved = await readApprovedCatalog(options.catalogPath);
+  const approved = await readApprovedCatalog(options.catalogPath, command === 'ranked-coverage');
   let proposal: ImportProposal | undefined;
   let approvedCatalog: Catalog | undefined;
 

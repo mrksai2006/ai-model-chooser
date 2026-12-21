@@ -4,6 +4,7 @@ import { loadProductionCatalog } from '../build/production-catalog';
 import { ROUTES, PAGE_ROUTES } from '../build/routes';
 import { sitePath } from '../build/site-path';
 import RecommendationResults from '../components/RecommendationResults.astro';
+import WeeklyChanges from '../components/WeeklyChanges.astro';
 import { en } from '../i18n/en';
 import { home } from '../i18n/home';
 import SiteLayout from '../layouts/SiteLayout.astro';
@@ -36,4 +37,5 @@ const index = catalog.status === 'valid' ? buildHomeIndex(catalog.data) : null;
     />
   </div>
   <RecommendationResults index={index} />
+  <WeeklyChanges catalog={catalog.status === 'valid' ? catalog.data : null} summary />
 </SiteLayout>

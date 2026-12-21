@@ -1,5 +1,5 @@
 import type { Listing, Model } from './catalog.ts';
-import { CANONICAL_DECIMAL } from './price.ts';
+import { CANONICAL_DECIMAL, compareDecimals } from './price.ts';
 import { isCurrentOffer } from './expiry.ts';
 import { ACCESS_VIEWS, TASK_IDS } from './home-picks.ts';
 import { compareStableIds } from './stable-order.ts';
@@ -306,18 +306,6 @@ function matchesListingFilters(
 
 function normalizeSearch(value: string): string {
   return value.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-function compareDecimals(a: string, b: string): number {
-  const [aWhole, aFraction = ''] = a.split('.');
-  const [bWhole, bFraction = ''] = b.split('.');
-  if (aWhole.length !== bWhole.length) return aWhole.length - bWhole.length;
-  if (aWhole !== bWhole) return aWhole < bWhole ? -1 : 1;
-  const width = Math.max(aFraction.length, bFraction.length);
-  const aTail = aFraction.padEnd(width, '0');
-  const bTail = bFraction.padEnd(width, '0');
-  if (aTail === bTail) return 0;
-  return aTail < bTail ? -1 : 1;
 }
 
 type PriceComponent = 'input' | 'output';

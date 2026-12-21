@@ -66,6 +66,12 @@ const mark = sitePath('mark.svg');
       <p>{en.footer}</p>
       <p>{en.independence}</p>
       <nav aria-label="Supporting pages" class="flex flex-wrap gap-x-5 gap-y-2">
+        <a href={PAGE_ROUTES.changes.href} class="underline underline-offset-4 hover:text-ink">
+          {PAGE_ROUTES.changes.label}
+        </a>
+        <a href={PAGE_ROUTES.exports.href} class="underline underline-offset-4 hover:text-ink">
+          {PAGE_ROUTES.exports.label}
+        </a>
         <a href={PAGE_ROUTES.methodology.href} class="underline underline-offset-4 hover:text-ink">
           {PAGE_ROUTES.methodology.label}
         </a>

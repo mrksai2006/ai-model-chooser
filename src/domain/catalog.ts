@@ -17,6 +17,8 @@ export interface ValidationIssue {
 export interface ValidateCatalogOptions {
   /** Defaults to true. Only synthetic fixtures may opt out. */
   production?: boolean;
+  /** History and download builders independently filter their own permitted facts. */
+  filterPublicationRights?: boolean;
 }
 
 export type CatalogValidation =
@@ -123,6 +125,8 @@ export function validateCatalog(
   if (!parsed.success) return failure(schemaIssues(input, parsed.error));
 
   checkCatalogRules(parsed.data, options.production ?? true, (section, id, field, message) => {
+    if (options.filterPublicationRights && section === 'sources' &&
+        (field === 'permissions.history' || field === 'permissions.export')) return;
     issues.push(recordIssue(section, id, field, message));
   });
   return issues.length ? failure(issues) : { ok: true, data: parsed.data };

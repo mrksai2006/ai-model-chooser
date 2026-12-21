@@ -1,0 +1,87 @@
+---
+import { readSnapshots } from '../build/history';
+import { modelPath, PAGE_ROUTES } from '../build/routes';
+import type { Catalog } from '../domain/catalog';
+import { buildHistoryView, type SnapshotChange } from '../domain/snapshot';
+import { en } from '../i18n/en';
+import { home, number, price, timestamp } from '../i18n/home';
+
+interface Props { catalog: Catalog | null; summary?: boolean }
+const { catalog, summary = false } = Astro.props;
+const text = en.changes;
+const history = catalog ? buildHistoryView(readSnapshots(catalog), catalog) : buildHistoryView([]);
+const changes = summary ? history.changes.slice(0, 3) : history.changes;
+const slugs = new Map(catalog?.models.map(model => [model.id, model.slug]));
+function destination(change: SnapshotChange) {
+  const slug = slugs.get(change.modelId);
+  if (!slug || change.kind === 'removed') return null;
+  if (change.entity === 'listing') {
+    const exists = catalog?.listings.some(item => item.id === change.id && item.modelId === change.modelId);
+    return exists ? `${modelPath(slug)}#listing-${encodeURIComponent(change.id)}` : null;
+  }
+  return modelPath(slug);
+}
+function display(field: string, value: unknown, currency: string | null) {
+  if (Array.isArray(value)) return value.join(', ') || text.none;
+  if (typeof value === 'boolean') return value ? home.yesNo.yes : home.yesNo.no;
+  if (typeof value === 'number') return number.format(value);
+  if (typeof value === 'string' && field.endsWith('PerMillion')) {
+    return `${price(value, currency)} ${home.tokenUnit}`;
+  }
+  return String(value ?? '—');
+}
+function fieldName(field: string) {
+  if (field === 'offer.inputPerMillion') return home.input;
+  if (field === 'offer.outputPerMillion') return home.output;
+  return field.replace(/^offer\./, '').replace(/([A-Z])/g, ' $1').toLowerCase();
+}
+---
+
+<section aria-labelledby="weekly-heading" class:list={['space-y-4', { 'mt-10 border-t border-line pt-6': summary }]}>
+  <h2 id="weekly-heading" class="text-2xl font-bold">{text.weekly}</h2>
+  {history.previous && history.current && (
+    <p class="text-sm text-muted">
+      {text.comparing} <time datetime={history.previous.asOf}>{history.previous.asOf}</time>
+      {' → '}<time datetime={history.current.asOf}>{history.current.asOf}</time>
+    </p>
+  )}
+  {!changes.length && <p>{text.empty}</p>}
+  {changes.map(change => {
+    const href = destination(change);
+    return (
+      <article class="space-y-2 rounded-2xl border border-line bg-white p-5">
+        <h3 class="font-semibold">
+          {text.kind[change.kind]} {text.entity[change.entity]}:{' '}
+          {href ? <a class="text-accent underline" href={href}>{change.label}</a> : change.label}
+          {' '}<span class="text-sm text-muted">({change.id})</span>
+        </h3>
+        <p class="text-sm text-muted">
+          {change.sourceType && `${home.source[change.sourceType]} · `}
+          {[change.dates.previous, change.dates.current].flatMap(date => date ? [timestamp(date)] : []).join(' → ')}
+        </p>
+        <ul>
+          {change.fields.map(({ field, before, after }) => (
+            <li>
+              <span class="first-letter:uppercase">{fieldName(field)}</span>:{' '}
+              {change.kind !== 'added' && display(field, before, change.currency.previous)}
+              {change.kind === 'changed' && ' → '}
+              {change.kind !== 'removed' && display(field, after, change.currency.current)}
+            </li>
+          ))}
+        </ul>
+        {change.sources.map(source => <div class="text-sm text-muted">
+          <a class="underline" href={source.url}>{source.publisher}</a> · <a class="underline" href={source.termsUrl}>{text.terms}</a>
+          {' — '}{source.attribution}
+          {change.citations.filter(item => item.sourceId === source.id).map(item => <p>
+            <a class="underline" href={item.url}>
+              {item.fields.includes('removed') ? text.confirmation : text.evidence}
+              {' '}<time datetime={item.observedAt}>{timestamp(item.observedAt)}</time>
+            </a>
+          </p>)}
+        </div>)}
+      </article>
+    );
+  })}
+  {history.gaps.length > 0 && <p class="text-sm text-muted">{text.gap}</p>}
+  {summary && <a href={PAGE_ROUTES.changes.href} class="inline-block font-semibold text-accent underline">{text.all}</a>}
+</section>

@@ -12,6 +12,8 @@ export const ROUTES = {
 export const PAGE_ROUTES = {
   ...ROUTES,
   about: { href: sitePath('about/'), label: en.supporting.about },
+  changes: { href: sitePath('changes/'), label: en.supporting.changes },
+  exports: { href: sitePath('exports/'), label: en.supporting.exports },
   methodology: { href: sitePath('methodology/'), label: en.supporting.methodology },
   disclaimer: { href: sitePath('disclaimer/'), label: en.supporting.disclaimer },
 } as const;

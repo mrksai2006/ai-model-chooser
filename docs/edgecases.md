@@ -136,6 +136,14 @@ Use the case IDs in tests and review notes. The work-block references point to t
 | EC-40 | A production build needs provider credentials, changes ranking order on repetition, or contains fixtures, raw imports, or secrets. | Block publication. Build from the same approved inputs and `asOf` without provider keys. Compare rankings and exports, then inspect the tested `dist/` artifact. | Clean builds and artifact review |
 | EC-41 | Validation or browser checks fail, or a rollback would restore withdrawn data. | Keep the last passing deployment on failure. For corrections, recheck current permissions and expiry before rebuilding. Publish only the tested artifact. | Deployment rehearsal |
 | EC-42 | Hosting or a source adapter would start incurring charges. | Stop before charges apply. Reduce usage, use permitted manual curation, or move the static output to an approved free host. | Maintainer review |
+| EC-131 | A source allows public storage, display, or ranking but not history, or withdraws history permission after a snapshot exists. | Apply the original source's history permission separately when writing snapshots and deriving comparisons. Omit restricted records, fields, and changes that would reveal them from committed snapshots, `/changes/`, and the Home summary, and record the gap. On withdrawal, use the correction path to stop publishing the affected facts without restoring them on rollback. | Snapshot and comparison fixtures with a history-only restriction and later revocation beside a permitted control; inspect committed snapshots, page output, and `dist/`. |
+| EC-132 | The snapshot command runs near a Sunday-to-Monday UTC boundary, from a non-UTC machine timezone, or at a different time from the reviewed release's UTC timestamp. | Derive the snapshot's week and labels from the reviewed release's explicit UTC time, never from the operator's local date or invocation time. Allow at most one snapshot per UTC week, keep that week even when the command runs later, and label skipped weeks with their actual dates. | Fixed-clock boundary and timezone matrix with delayed and repeated command runs; inspect snapshot week metadata, count, and labels. |
+| EC-133 | A reviewed correction changes a fact midweek after that week's snapshot exists, followed by a same-week rerun or the next distinct week's snapshot. | Publish the correction immediately with a new release ID while leaving the existing snapshot byte-identical and creating no second snapshot for the week. The next distinct-week snapshot captures the corrected facts, and its comparison reports the change against the preserved snapshot with sources and both dates, never backdating or rewriting prior history. | Synthetic snapshot, midweek correction, same-week rerun, and following-week snapshot; compare snapshot bytes, release IDs, comparison dates, and before/after values. |
+| EC-134 | Between two snapshots a new model, listing, or score appears, or a listing changes free tier, quota, signup, billing type, currency, or unit, including when the numeric amount is unchanged. | Report the addition or change once with its source, dates, and before/after values. Compare full terms and identity rather than numeric amounts alone so equal-valued currency, unit, billing, or free-tier changes are reported while check-date-only refreshes stay silent, and never present unlike units as a numeric change. | Two-week fixtures for additions, free-to-paid or quota changes, same-amount currency and unit changes, and a date-only control; compare classified changes and displayed values. |
+| EC-135 | A snapshot is malformed, duplicated for one week, has dangling IDs, or uses a different schema version; separately, a normal build runs or the snapshot command receives unapproved, pending, or fixture inputs. | Validate snapshots before comparing or writing, fail with the file and record location on corruption or duplicate weeks, and compare documented facts across schema versions without treating new optional fields as removals. Only the explicit snapshot command may write a reviewed snapshot from a validated approved release, atomically and without overwriting an existing week; builds and previews never create, refresh, or advance snapshots, and reject unapproved or fixture inputs. | Malformed, duplicate-week, dangling-reference, and cross-schema snapshot fixtures; snapshot-command and build attempts with pending or fixture inputs; inspect diagnostics, file bytes, and unchanged `data/snapshots/` after a build. |
+| EC-136 | `data/release.json` is missing or disagrees with the approved catalog, selected recipes, snapshot, exports, or manifest; or an export file is stale, header-only, or missing. | Validate one authoritative release identity across release metadata, catalog, recipes, the snapshot created for that release, and all downloads and the manifest, failing with field paths on mismatch and never substituting build time or defaults. Generate every required export and manifest together from that release and remove stale files; emit required files even with zero permitted rows as JSON empty arrays and header-only CSVs, with matching release date, schema, units, and omissions recorded in the manifest, never mixed releases. | Release metadata mismatch matrix; rebuild after removing a record and with a zero-row restricted section; parse every download and the manifest and compare identity, headers, units, omissions, and absence of stale files. |
+| EC-137 | A permitted source requires attribution, a license or terms link, a notice, or a statement that values were filtered or aggregated, and its facts appear in a snapshot, change entry, or export. | Carry each original source's required credit, canonical link, license or terms link, notice, and modification or aggregation statement with its facts and derived values in snapshots, `/changes/`, and downloads, and list per-source attribution in the manifest. Never misattribute facts or transfer one source's credit to another, and fail validation when a required notice is missing. | CC BY-style fixture with required notice and filtered or aggregated values through a snapshot, `/changes/`, CSV and JSON downloads, and the manifest; negative fixture with omitted or swapped attribution. |
+| EC-138 | The Home changes summary and `/changes/` are generated separately, or a reported change refers to a removed or obsolete model or listing. | Generate both from the same two-snapshot comparison so dates, shown values, and the “No changes yet” state agree; a summary may abbreviate but must not invent a different comparison. Link only to surviving canonical model or listing routes under the base path, render removed or obsolete targets as plain text, keep citations valid, and make both pages usable without JavaScript. | Compare Home and `/changes/` HTML for no-change, addition, change, and removal fixtures under the base path with scripts disabled; inspect links, citations, and labels. |
 
 **Decisions and evidence feasibility** · P0.1–P0.2 · [Decision log](./decisions.md#8-items-to-resolve) and [launch coverage worksheet](./launchCoverage.md)
 
@@ -662,6 +670,89 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Expected:** The preview serves the synthetic model page independently of production `dist/`.
 - **Observed:** Astro failed before serving the page. Moving the generated stylesheet from `.astro/.prerender/` to the other drive raised `EXDEV`.
 - **Resolution and evidence:** Build into a unique same-drive directory under `test-results/`, as Playwright's `info.outputPath()` does. The same fixture then built and loaded in Chromium. This is a preview setup constraint, not a model-page failure.
+
+**Phase 7 review · 2026-12-20** · Windows, Node 24.24.0, working tree based on `cc2910b`. The checks below use synthetic records from `tests/fixtures/phase-7/` and isolated release directories. The production freeze remains pending [O03](./decisions.md#8-items-to-resolve).
+
+### DB-049 — A trailing zero creates a weekly price change
+
+**P7.1 · Verified · EC-34, EC-134 · [EV7-21](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Compare January 5 and 12 snapshots of `historyCatalog()`. Change only `alpha-paid`'s USD input price per million tokens from `0.25` to `0.250`.
+- **Expected:** Equal decimal amounts in the same currency and unit leave history at “No changes yet”.
+- **Observed:** Both catalogs validated. `compareSnapshots` reported `offer.inputPerMillion` as changed, just as it did for a real increase to `0.26`.
+- **Cause and resolution:** `diffFields` compared serialized strings. It now shares the catalog's exact decimal comparator. The snapshot regression ignores trailing zeros on both components and detects increases to `0.26` and `0.25000000000000000001` without rounding.
+
+### DB-050 — An omitted score is reported as a confirmed removal
+
+**P7.1 · Verified · EC-35 · [EV7-22](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Drop `score-alpha` and its evidence from the second `historyCatalog()` week. Keep Alpha and its listings, with no withdrawal citation.
+- **Expected:** Missing evidence alone cannot establish that a publisher withdrew a result.
+- **Observed:** The second catalog validated. The comparison returned `removed:score:score-alpha` with only the old value citation.
+- **Cause and resolution:** Only missing listings required confirmation. `comparePair` now checks the [withdrawal scope and observation window](./architecture.md#81-snapshots) for missing scores and models too. The snapshot regression reports nothing for absent or stale evidence, and one removal for a fresh `score:score-alpha` confirmation.
+
+### DB-051 — An ended listing no longer references its confirmation
+
+**P7.1–P7.2 · Verified · EC-35, EC-37 · [EV7-23](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Remove `beta-free` in week two. Vary the scope, field and observation time of the now-unreferenced `ended-beta-free` citation.
+- **Expected:** Keep a permitted confirmation for history only. It must identify the exact listing, include `removed` and fall after the previous `asOf` through the new `asOf` inclusive.
+- **Observed:** Wrong scope, wrong field and a citation at the previous cutoff yielded no change. The new cutoff produced one cited removal; one millisecond later failed validation.
+- **Resolution and evidence:** `permittedFacts` retains standalone ending citations for history. The fixture check and `phase-7-snapshots.test.ts` confirmed the removal; the citation was absent from all six export files.
+
+### DB-052 — A score observation ID can change or identify one of several runs
+
+**P7.1 · Verified · EC-36 · [EV7-24](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Replace Alpha's sole score with a new observation ID under the same evaluation. Repeat with both IDs present in week two.
+- **Expected:** Match a unique evaluation across ID changes. When either week has multiple runs, match only stable score IDs within that evaluation.
+- **Observed:** The replacement yielded one change from 80 to 83. With both IDs present, `score-alpha` changed to 83 and the new 89-point observation appeared separately.
+- **Resolution and evidence:** `ambiguousEvaluations` checks both weeks before indexing scores. The unique-ID Vitest case and the two-run fixture check produced the expected pairs.
+
+### DB-053 — Frozen weeks can lose history rights without a current catalog
+
+**P7.1 · Verified · EC-131 · [EV7-25](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Compare two `historyRightsCatalog()` snapshots without passing a catalog. Revoke one publisher's history permission in week two and change `control-free` to five messages.
+- **Expected:** Record a permissions gap without revealing earlier restricted facts or announcing their removal. Keep the permitted change.
+- **Observed:** Only `control-free` changed. The comparison contained a gap and none of the restricted fixture markers.
+- **Resolution and evidence:** When the newer snapshot records a gap, `comparePair` checks earlier publishers against those retained in that snapshot. The frozen-week regression in `phase-7-snapshots.test.ts` passed.
+
+### DB-054 — Permission to publish one output does not grant permission for another
+
+**P7.1–P7.2 · Verified · EC-37, EC-131 · [EV7-26](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** In `approvedCatalog(historyCatalog())`, deny `source-owner` history, export and public storage in separate runs through release validation.
+- **Expected:** Filter history and downloads independently. A public-storage denial must still block the release.
+- **Observed:** Each output-specific denial left three models, six listings and three scores in the permitted output and none in the denied output. Public-storage denial failed validation.
+- **Resolution and evidence:** The fixture check confirmed that `filterPublicationRights` defers only history and export decisions to `permittedFacts`. `phase-7-command.test.ts` also accepts an export-denied source during strict review.
+
+### DB-055 — Private nested fields and unused providers can accompany permitted rows
+
+**P7.2 · Verified · EC-37 · [EV7-27](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Pass `restrictedExportsCatalog()` directly to `buildExports` with a marker in model `reviewNotes`, offer `rawResponse` and an unused provider's name.
+- **Expected:** Export only approved fields and referenced providers. Record excluded evidence without copying private content.
+- **Observed:** No download contained the marker. `catalog.json` omitted the unused provider and the manifest recorded the restricted evidence omission.
+- **Resolution and evidence:** `src/build/exports.ts` selects fields separately for listings and offers and derives provider IDs from retained listings. The allowlist regression in `phase-7-exports.test.ts` passed.
+
+### DB-056 — Matching release files can still contradict a frozen week
+
+**P7.1, P7.3 · Verified · EC-133, EC-136 · [EV7-28](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Capture January 5, then change `alpha-paid` from `0.25` to `0.40` while keeping the same release ID in both input files. Retry with a new ID in both.
+- **Expected:** Reject reuse of a frozen ID for different facts. Accept a separately identified correction without replacing the week.
+- **Observed:** Strict validation and the snapshot command both rejected the reused ID. Both succeeded with the new ID, leaving one byte-identical snapshot.
+- **Resolution and evidence:** The isolated CLI check exercised `readSnapshots`, which compares a stored snapshot with the catalog's history facts when their release IDs match.
+
+### DB-057 — A release file without its catalog is an incomplete release
+
+**P7.3 · Verified guard · EC-136 · [EV7-29](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Run validation in an empty `data/` directory, then add only `release.json` and retry validation and snapshot creation.
+- **Expected:** Allow ordinary validation before either file exists. Require a catalog for strict review or once release metadata exists.
+- **Observed:** Empty-directory validation exited 0 and strict validation exited 1. With metadata alone, ordinary validation and snapshot creation both exited 1 naming the missing catalog.
+- **Resolution and evidence:** `scripts/validate.ts` and `loadReviewedRelease` distinguish missing launch data from an incomplete release. The isolated CLI check created no snapshot for either missing-catalog state.
 
 ### Recording a new case
 
