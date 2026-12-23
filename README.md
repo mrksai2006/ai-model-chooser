@@ -31,3 +31,10 @@ run `npm run preview` and open the same local URL.
 Keep local environment variables in `.env.local`, raw inputs in `data/raw/`, and private
 review notes in `private/`. These paths are ignored by Git. Everything in `public/` is
 served as-is.
+
+## Deploy and recover
+
+GitHub Actions runs read-only checks on pull requests and deploys the tested `dist/`
+artifact from `main` to GitHub Pages. Enable **Settings → Pages → Source: GitHub Actions**
+once, then follow the release record, live smoke test, and correction/recovery steps in
+[docs/release.md](docs/release.md).

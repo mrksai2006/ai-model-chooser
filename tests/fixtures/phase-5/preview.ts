@@ -38,13 +38,17 @@ export async function fixtureBuild(options: Parameters<typeof build>[0]) {
   }
 }
 
-/** Build exactly as production does while no catalog is committed. */
-export async function emptyPreview(outDir: string) {
+async function buildPreview(outDir: string, catalogSource: string) {
   await fixtureBuild({
     ...buildOptions(outDir),
-    vite: { plugins: [catalogPlugin(ABSENT_CATALOG)] },
+    vite: { plugins: [catalogPlugin(catalogSource)] },
   });
   return serve(outDir);
+}
+
+/** Build exactly as production does while no catalog is committed. */
+export async function emptyPreview(outDir: string) {
+  return buildPreview(outDir, ABSENT_CATALOG);
 }
 
 /** Substitute a reviewed test input only in the isolated static build. */
@@ -52,11 +56,8 @@ export async function homePreview(catalog: Catalog, outDir: string) {
   const result = validateCatalog(catalog, { production: false });
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
   const input = JSON.stringify({ status: 'valid', data: result.data });
-  await fixtureBuild({
-    ...buildOptions(outDir),
-    vite: { plugins: [catalogPlugin(
-      `export function loadProductionCatalog() { return ${input}; }`,
-    )] },
-  });
-  return serve(outDir);
+  return buildPreview(
+    outDir,
+    `export function loadProductionCatalog() { return ${input}; }`,
+  );
 }
