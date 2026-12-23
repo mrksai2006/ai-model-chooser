@@ -35,7 +35,7 @@ export async function approveImport(
     throw new Error('Import proposal is stale; regenerate the diff against current approved data');
   }
 
-  const validation = validateCatalog(pending.candidate);
+  const validation = validateCatalog(pending.candidate, { filterPublicationRights: true });
   if (!validation.ok) throw new Error('Import proposal no longer passes validation');
   const next = validation.data;
   // Only review has both versions. Persist the decision so static builds need no history.
@@ -48,7 +48,7 @@ export async function approveImport(
         ? prior.lastSubstantiveAt ?? latestModelEvidence(approved, prior)
         : latestModelEvidence(next, model);
     }
-    const dated = validateCatalog(next);
+    const dated = validateCatalog(next, { filterPublicationRights: true });
     if (!dated.ok) throw new Error('Reviewed model dates do not match this release');
     return dated.data;
   }

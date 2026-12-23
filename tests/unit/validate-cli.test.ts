@@ -216,6 +216,18 @@ describe('EV2-13 — production fixture rejection', () => {
     expect(fixture.stdout).toContain('Validated');
   });
 
+  it('accepts history- or export-restricted sources like the production build', () => {
+    for (const use of ['history', 'export'] as const) {
+      const catalog = makeCatalog();
+      catalog.sources[0].permissions[use] = false;
+      const filePath = writeJson(catalog);
+      const result = runCli([filePath]);
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toContain('Validated');
+    }
+  });
+
   it('names the restricted upstream source in production diagnostics', () => {
     const catalog = makeCatalog();
     catalog.sources[0].permissions.publicStorage = false;

@@ -151,7 +151,7 @@ export function buildCoverageReport(
   catalog: Catalog,
   options: CoverageOptions = {},
 ): CoverageReport {
-  const validation = validateCatalog(catalog, { production: false });
+  const validation = validateCatalog(catalog, { production: false, filterPublicationRights: true });
   if (!validation.ok) {
     throw new Error(
       `Cannot produce coverage report for invalid catalog: ${validation.issues

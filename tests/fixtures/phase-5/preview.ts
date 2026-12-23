@@ -6,9 +6,14 @@ async function serve(outDir: string) {
   return { home: `http://127.0.0.1:${server.port}/ai-model-chooser/`, stop: () => server.stop() };
 }
 
+/** Keep each concurrent fixture build's Vite cache out of the shared project cache. */
+function buildOptions(outDir: string) {
+  return { outDir, cacheDir: `${outDir}-astro-cache`, logLevel: 'error' as const };
+}
+
 /** Build exactly as production does while no catalog is committed. */
 export async function emptyPreview(outDir: string) {
-  await build({ outDir, logLevel: 'error' });
+  await build(buildOptions(outDir));
   return serve(outDir);
 }
 
@@ -18,7 +23,7 @@ export async function homePreview(catalog: Catalog, outDir: string) {
   if (!result.ok) throw new Error(JSON.stringify(result.issues));
   const input = JSON.stringify({ status: 'valid', data: result.data });
   await build({
-    outDir, logLevel: 'error',
+    ...buildOptions(outDir),
     vite: { plugins: [{
       name: 'phase-5-test-catalog', enforce: 'pre',
       load(id) {

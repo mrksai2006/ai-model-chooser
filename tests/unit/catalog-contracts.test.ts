@@ -443,6 +443,45 @@ const invalidCases: InvalidCase[] = [
     recordId: 'listing-a1',
     path: 'listings[listing-a1].offer.verifiedAt',
   },
+  {
+    ev: 'EV2-07',
+    name: 'a schema 1.1.0 Beta listing status under schema 1.0.0',
+    mutate: (catalog) => {
+      catalog.listings[0].status = 'beta';
+    },
+    recordId: 'listing-a1',
+    path: 'listings[listing-a1].status',
+  },
+  {
+    ev: 'EV2-07',
+    name: 'a schema 1.1.0 Deprecated listing status under schema 1.0.0',
+    mutate: (catalog) => {
+      catalog.listings[0].status = 'deprecated';
+    },
+    recordId: 'listing-a1',
+    path: 'listings[listing-a1].status',
+  },
+  {
+    ev: 'EV2-07',
+    name: 'a schema 1.1.0 listing retirement date under schema 1.0.0',
+    mutate: (catalog) => {
+      setRaw(catalog.listings[0], 'retiresAt', T0_REVIEW_BY);
+    },
+    recordId: 'listing-a1',
+    path: 'listings[listing-a1].retiresAt',
+  },
+  {
+    ev: 'EV2-07',
+    name: 'a schema 1.1.0 recipe date window under schema 1.0.0',
+    mutate: (catalog) => {
+      setRaw(catalog.recipes[0], 'dateWindow', {
+        start: '2025-12-01T00:00:00.000Z',
+        end: T0,
+      });
+    },
+    recordId: 'recipe-coding',
+    path: 'recipes[recipe-coding].dateWindow',
+  },
 ];
 
 describe('EV2-03, EV2-07–EV2-11 — invalid catalogs', () => {
@@ -454,6 +493,21 @@ describe('EV2-03, EV2-07–EV2-11 — invalid catalogs', () => {
       expectIssue(validate(catalog), { recordId, path });
     },
   );
+});
+
+describe('EV2-07 — schema 1.1.0 fields require schema 1.1.0 or newer', () => {
+  it.each(['1.1.0', '1.2.0'])('accepts Beta/Deprecated status, listing retiresAt and dateWindow in %s', (version) => {
+    const catalog = makeCatalog();
+    catalog.release.schemaVersion = version;
+    catalog.listings[0].status = 'beta';
+    setRaw(catalog.listings[0], 'retiresAt', T0_REVIEW_BY);
+    catalog.listings[1].status = 'deprecated';
+    setRaw(catalog.recipes[0], 'dateWindow', {
+      start: '2025-12-01T00:00:00.000Z',
+      end: T0,
+    });
+    expectValid(validate(catalog));
+  });
 });
 
 describe('EV2-07 — actionable version and enum diagnostics', () => {

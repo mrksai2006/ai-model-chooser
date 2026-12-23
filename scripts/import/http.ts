@@ -86,55 +86,77 @@ export async function fetchJsonWithRetry(
   const remaining = (): number => maxElapsedMs - (nowMs() - startedAt);
   const canWait = (delay: number): boolean => delay <= remaining() && delay <= maxRetryAfterMs;
 
+  async function handleTransportFailure(
+    attempt: number,
+    outcome: 'timeout' | 'network_error',
+    reason: string,
+    status?: number,
+  ): Promise<'retry' | JsonFetchResult> {
+    lastReason = reason;
+    const delay = backoffMs(attempt);
+    if (attempt < attempts && canWait(delay)) {
+      requests.push({
+        url,
+        attempt,
+        ...(status !== undefined ? { status } : {}),
+        outcome,
+        waitedMs: delay,
+      });
+      await sleep(delay);
+      return 'retry';
+    }
+    requests.push({
+      url,
+      attempt,
+      ...(status !== undefined ? { status } : {}),
+      outcome,
+    });
+    return { ok: false, reason, requests };
+  }
+
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1 && remaining() <= 0) {
       return { ok: false, reason: 'provider retry budget exhausted', requests };
     }
-    let response: Response;
+    const controller = new AbortController();
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
     let timeoutHandleTriggered = false;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(() => {
+        timeoutHandleTriggered = true;
+        const error = new DOMException('Provider request timed out', 'TimeoutError');
+        controller.abort(error);
+        reject(error);
+      }, timeoutMs);
+    });
+    const clearTimeoutHandle = (): void => {
+      if (timeoutHandle !== undefined) {
+        clearTimeout(timeoutHandle);
+        timeoutHandle = undefined;
+      }
+    };
+    let response: Response;
     try {
-      const controller = new AbortController();
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        timeoutHandle = setTimeout(() => {
-          timeoutHandleTriggered = true;
-          const error = new DOMException('Provider request timed out', 'TimeoutError');
-          controller.abort(error);
-          reject(error);
-        }, timeoutMs);
-      });
-      try {
-        response = await Promise.race([
-          fetchImpl(url, {
-            headers: { Accept: 'application/json', ...(options.headers ?? {}) },
-            signal: controller.signal,
-          }),
-          timeoutPromise,
-        ]);
-      } finally {
-        if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
-      }
+      response = await Promise.race([
+        fetchImpl(url, {
+          headers: { Accept: 'application/json', ...(options.headers ?? {}) },
+          signal: controller.signal,
+        }),
+        timeoutPromise,
+      ]);
     } catch (error) {
+      clearTimeoutHandle();
       const timedOut = timeoutHandleTriggered || isAbortError(error);
-      lastReason = timedOut ? 'provider request timed out' : 'provider request failed';
-      const delay = backoffMs(attempt);
-      if (attempt < attempts && canWait(delay)) {
-        requests.push({
-          url,
-          attempt,
-          outcome: timedOut ? 'timeout' : 'network_error',
-          waitedMs: delay,
-        });
-        await sleep(delay);
-        continue;
-      }
-      requests.push({
-        url,
+      const failure = await handleTransportFailure(
         attempt,
-        outcome: timedOut ? 'timeout' : 'network_error',
-      });
-      return { ok: false, reason: lastReason, requests };
+        timedOut ? 'timeout' : 'network_error',
+        timedOut ? 'provider request timed out' : 'provider request failed',
+      );
+      if (failure === 'retry') continue;
+      return failure;
     }
+
+    if (!response.ok) clearTimeoutHandle();
 
     if (response.status === 401 || response.status === 403) {
       requests.push({
@@ -239,10 +261,23 @@ export async function fetchJsonWithRetry(
     }
 
     try {
-      const value: unknown = await response.json();
+      const value: unknown = await Promise.race([response.json(), timeoutPromise]);
+      clearTimeoutHandle();
       requests.push({ url, attempt, status: response.status, outcome: 'success' });
       return { ok: true, value, requests };
-    } catch {
+    } catch (error) {
+      clearTimeoutHandle();
+      const timedOut = timeoutHandleTriggered || isAbortError(error);
+      if (timedOut) {
+        const failure = await handleTransportFailure(
+          attempt,
+          'timeout',
+          'provider request timed out',
+          response.status,
+        );
+        if (failure === 'retry') continue;
+        return failure;
+      }
       requests.push({
         url,
         attempt,

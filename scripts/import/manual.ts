@@ -556,7 +556,7 @@ export async function proposeManualImport(
     candidate[section] = next;
   }
 
-  const validation = validateCatalog(candidate);
+  const validation = validateCatalog(candidate, { filterPublicationRights: true });
   if (!validation.ok) {
     const reason = `validation failed: ${validation.issues
       .map((entry) => `[${entry.recordId}] ${entry.path}: ${entry.message}`)

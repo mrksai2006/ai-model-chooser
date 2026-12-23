@@ -52,7 +52,7 @@ test('EV5-05: switch provider before promoting a reserve, then explain the Free 
 ) => {
   const outDir = testInfo.outputPath('f2-site');
   await build({
-    outDir, logLevel: 'error',
+    outDir, cacheDir: `${outDir}-astro-cache`, logLevel: 'error',
     vite: { resolve: { alias: [{
       find: /^.*\/build\/production-catalog(?:\.ts)?$/,
       replacement: fileURLToPath(new URL('../fixtures/phase-5/f2.ts', import.meta.url)),

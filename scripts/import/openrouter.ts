@@ -650,7 +650,7 @@ export async function proposeModels(
   }
   candidate.listings = nextListings;
 
-  const validation = validateCatalog(candidate);
+  const validation = validateCatalog(candidate, { filterPublicationRights: true });
   if (!validation.ok) {
     return failed(
       `OpenRouter Models: validation failed: ${validation.issues
@@ -1349,7 +1349,7 @@ export async function proposeBenchmarks(
     };
   }
 
-  const validation = validateCatalog(candidateCatalog);
+  const validation = validateCatalog(candidateCatalog, { filterPublicationRights: true });
   if (!validation.ok) {
     return failed(
       `OpenRouter Benchmarks: validation failed: ${validation.issues

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validateCatalog, type Catalog } from '../../src/domain/catalog';
+import { fetchJsonWithRetry } from '../../scripts/import/http';
 import { makeCatalog, T0 } from '../fixtures/phase-2/catalog';
 
 // Test-first boundaries for the local importers. Load the real modules inside each
@@ -149,4 +150,32 @@ describe('Phase 3 — two-provider import exit check', () => {
       expect(approved).toStrictEqual(expected);
     },
   );
+
+  it('EV3-03/EV3-12: bounds a stalled response body and retries within the attempt budget', async () => {
+    const signals: Array<AbortSignal | null | undefined> = [];
+    const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
+      signals.push(init?.signal);
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: () => new Promise<unknown>(() => {}),
+      } as unknown as Response;
+    });
+
+    const result = await fetchJsonWithRetry('https://provider.example/models', {
+      fetchImpl,
+      maxAttempts: 2,
+      timeoutMs: 20,
+      maxElapsedMs: 1_000,
+      sleep: async () => {},
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe('provider request timed out');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal?.aborted)).toBe(true);
+    expect(result.requests.map((entry) => entry.outcome)).toEqual(['timeout', 'timeout']);
+  });
 });

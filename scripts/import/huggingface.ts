@@ -400,7 +400,7 @@ export async function proposeHuggingFace(
           : entry,
       ),
     };
-    const validation = validateCatalog(candidate);
+    const validation = validateCatalog(candidate, { filterPublicationRights: true });
     if (!validation.ok) {
       return failed(
         `Hugging Face: validation failed: ${validation.issues

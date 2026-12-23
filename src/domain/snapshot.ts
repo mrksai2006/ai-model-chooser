@@ -125,6 +125,33 @@ function schemaValidationIssues(value: unknown, error: z.ZodError): ValidationIs
   });
 }
 
+function schemaVersionIssues(data: Snapshot): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  if (data.schemaVersion === '1.0.0') {
+    for (const item of data.listings) {
+      if (item.status === 'beta' || item.status === 'deprecated') {
+        issues.push({
+          recordId: item.id,
+          path: 'listings.status',
+          message: `${item.status} listing status requires schema 1.1.0`,
+        });
+      }
+    }
+  }
+  if (data.schemaVersion !== '1.2.0') {
+    for (const item of data.listings) {
+      if (item.contextTokens === null) {
+        issues.push({
+          recordId: item.id,
+          path: 'listings.contextTokens',
+          message: 'unknown context requires schema 1.2.0',
+        });
+      }
+    }
+  }
+  return issues;
+}
+
 function duplicateIdIssues(data: Snapshot): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const section of ['sources', 'evidence', 'models', 'listings', 'scores'] as const) {
@@ -179,7 +206,7 @@ export function validateSnapshot(value: unknown): Validation<Snapshot> {
   if (data.week !== utcWeekStart(data.asOf)) {
     issues.push({ recordId: data.releaseId, path: 'week', message: 'expected the UTC Monday of asOf' });
   }
-  issues.push(...duplicateIdIssues(data), ...referenceIssues(data));
+  issues.push(...schemaVersionIssues(data), ...duplicateIdIssues(data), ...referenceIssues(data));
   return issues.length ? { ok: false, issues } : { ok: true, data };
 }
 

@@ -212,7 +212,23 @@ function checkOfferTerms(listing: Listing, report: Report): void {
 }
 
 export function checkCatalogRules(data: Catalog, production: boolean, report: Report): void {
-  if (data.release.schemaVersion !== '1.2.0') {
+  const schemaVersion = data.release.schemaVersion;
+  if (schemaVersion === '1.0.0') {
+    for (const listing of data.listings) {
+      if (listing.status === 'beta' || listing.status === 'deprecated') {
+        report('listings', listing.id, 'status', `${listing.status} listing status requires schema 1.1.0`);
+      }
+      if (listing.retiresAt !== undefined) {
+        report('listings', listing.id, 'retiresAt', 'listing retirement date requires schema 1.1.0');
+      }
+    }
+    for (const recipe of data.recipes) {
+      if (recipe.dateWindow !== undefined) {
+        report('recipes', recipe.id, 'dateWindow', 'recipe date window requires schema 1.1.0');
+      }
+    }
+  }
+  if (schemaVersion !== '1.2.0') {
     for (const model of data.models) {
       if (model.licenseCategory === 'non-commercial') {
         report('models', model.id, 'licenseCategory', 'non-commercial requires schema 1.2.0');
@@ -233,7 +249,7 @@ export function checkCatalogRules(data: Catalog, production: boolean, report: Re
   for (const model of data.models) {
     checkEvidence('models', model, [], index.evidence, report);
     if (model.lastSubstantiveAt !== undefined) {
-      if (data.release.schemaVersion !== '1.2.0') {
+      if (schemaVersion !== '1.2.0') {
         report('models', model.id, 'lastSubstantiveAt', 'change dates require schema 1.2.0');
       } else if (utcMillis(model.lastSubstantiveAt) > asOf) {
         report('models', model.id, 'lastSubstantiveAt', 'change date must not be after release.asOf');

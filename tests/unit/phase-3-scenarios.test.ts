@@ -1634,4 +1634,45 @@ describe('Phase 3 scenarios', () => {
     expect(approved).toStrictEqual(before);
     expect(approved.listings[0]!.contextTokens).toBe(200000);
   });
+
+  it('EV7-26: import commands and approved writes accept history- and export-restricted sources', async () => {
+    const p = pilot();
+    for (const denied of ['history', 'export'] as const) {
+      const dir = await mkdtemp(path.join(tmpdir(), `amc-rights-${denied}-`));
+      try {
+        const catalog = structuredClone(p.expected);
+        const restricted = catalog.sources.find((source) => source.id === 'source-owner')!;
+        restricted.permissions[denied] = false;
+        expect(validateCatalog(catalog).ok).toBe(false);
+        const filtered = validateCatalog(catalog, { filterPublicationRights: true });
+        if (!filtered.ok) throw new Error(JSON.stringify(filtered.issues));
+
+        const catalogPath = path.join(dir, 'catalog.json');
+        const inputPath = path.join(dir, 'update.json');
+        await writeFile(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');
+        const changed = structuredClone(catalog.listings[0]!);
+        changed.mainLimit = `Updated for ${denied}`;
+        await writeFile(inputPath, JSON.stringify({ listings: [changed] }), 'utf8');
+
+        const coverage = spawnSync(
+          process.execPath,
+          [path.resolve('scripts/import/cli.ts'), 'coverage', '--catalog', catalogPath],
+          { cwd: process.cwd(), encoding: 'utf8' },
+        );
+        expect(coverage.status, coverage.stderr).toBe(0);
+        expect(JSON.parse(coverage.stdout)).toBeTruthy();
+
+        const write = spawnSync(
+          process.execPath,
+          [path.resolve('scripts/import/cli.ts'), 'manual', inputPath, '--catalog', catalogPath, '--approve'],
+          { cwd: process.cwd(), encoding: 'utf8' },
+        );
+        expect(write.status, write.stderr).toBe(0);
+        const saved = JSON.parse(await readFile(catalogPath, 'utf8')) as Catalog;
+        expect(saved.listings[0]?.mainLimit).toBe(`Updated for ${denied}`);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+  });
 });

@@ -114,7 +114,7 @@ async function readJsonFile(filePath: string): Promise<unknown> {
   return JSON.parse(await readFile(filePath, 'utf8')) as unknown;
 }
 
-async function readApprovedCatalog(filePath: string, filterPublicationRights: boolean): Promise<Catalog> {
+async function readApprovedCatalog(filePath: string): Promise<Catalog> {
   let input: unknown;
   try {
     input = await readJsonFile(filePath);
@@ -125,7 +125,7 @@ async function readApprovedCatalog(filePath: string, filterPublicationRights: bo
       }`,
     );
   }
-  const validation = validateCatalog(input, { filterPublicationRights });
+  const validation = validateCatalog(input, { filterPublicationRights: true });
   if (!validation.ok) {
     throw new Error(
       `Approved catalog failed validation:\n${validation.issues.map(formatCatalogIssue).join('\n')}`,
@@ -203,7 +203,7 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  const approved = await readApprovedCatalog(options.catalogPath, command === 'ranked-coverage');
+  const approved = await readApprovedCatalog(options.catalogPath);
   let proposal: ImportProposal | undefined;
   let approvedCatalog: Catalog | undefined;
 
@@ -290,7 +290,7 @@ async function main(): Promise<number> {
   if (shouldWrite && !approvedCatalog) {
     if (options.write) throw new Error('No approved catalog is available to write');
   } else if (shouldWrite && approvedCatalog) {
-    const validation = validateCatalog(approvedCatalog);
+    const validation = validateCatalog(approvedCatalog, { filterPublicationRights: true });
     if (!validation.ok) {
       throw new Error(
         `Refusing to write invalid catalog:\n${validation.issues.map(formatCatalogIssue).join('\n')}`,

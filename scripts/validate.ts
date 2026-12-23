@@ -72,9 +72,11 @@ function main(argv: readonly string[]): number {
   const filePath = options.filePath ?? PRODUCTION_CATALOG_PATH;
   const releaseReview = !explicitPath && !options.allowFixtures &&
     (options.requireCatalog || existsSync(RELEASE_PATH));
+  // Match the production build and importers: history and export rights are applied
+  // independently by each output, while storage, display and ranking stay required.
   const result = loadCatalogFile(filePath, {
     production: !options.allowFixtures,
-    filterPublicationRights: releaseReview,
+    filterPublicationRights: true,
   });
 
   // The build treats an absent production catalog as the pre-data state. Mirror that here

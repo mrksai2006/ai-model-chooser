@@ -567,6 +567,24 @@ test('EV7-11/EC-135: corrupt, duplicate, dangling, and cross-schema snapshots ar
   }
   expect(validateSnapshot({}).ok).toBe(false);
 
+  const oldStatus = structuredClone(week1);
+  oldStatus.schemaVersion = '1.0.0';
+  oldStatus.listings[0]!.status = 'beta';
+  expect(validateSnapshot(oldStatus)).toMatchObject({ ok: false, issues: expect.arrayContaining([
+    expect.objectContaining({
+      recordId: oldStatus.listings[0]!.id,
+      path: expect.stringContaining('status'),
+    }),
+  ]) });
+  const oldContext = structuredClone(week1);
+  oldContext.listings[0]!.contextTokens = null;
+  expect(validateSnapshot(oldContext)).toMatchObject({ ok: false, issues: expect.arrayContaining([
+    expect.objectContaining({
+      recordId: oldContext.listings[0]!.id,
+      path: expect.stringContaining('contextTokens'),
+    }),
+  ]) });
+
   const future = structuredClone(week1);
   future.evidence[0].observedAt = P7_WEEK2;
   expect(validateSnapshot(future)).toMatchObject({ ok: false, issues: expect.arrayContaining([
