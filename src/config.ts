@@ -1,6 +1,5 @@
 /**
- * Central public correction mailbox.
- * O05 (public correction contact) remains pending owner confirmation before deployment;
- * this reserved-domain address is substituted centrally so it can be replaced in one place.
+ * Central public correction mailbox, confirmed by the project owner on 2026-12-24 (O05).
+ * Keep it here so the mailto link and copyable fallback share one address.
  */
-export const CORRECTION_EMAIL = 'corrections@ai-model-chooser.example';
+export const CORRECTION_EMAIL = 'mrksai2006@gmail.com';

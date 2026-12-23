@@ -132,7 +132,7 @@ Reuse the scenario in the catalog and detail tests to catch disagreements betwee
 
 **Exit check:** A user can follow a pick to its listing, evidence, and methodology, then return to the same view. Deep links work under the project base. No filter borrows another listing's price, capability, or privacy policy. Search text never appears in a URL or request.
 
-**2026-12-20:** [Phase 6 checks](./evals.md#phase-6-acceptance-run) use isolated synthetic releases. Production data awaits O03 approval. The correction flow uses a clearly labeled, non-delivering preview address in `src/config.ts` pending O05 confirmation.
+**2026-12-20:** [Phase 6 checks](./evals.md#phase-6-acceptance-run) use isolated synthetic releases. Production data awaits O03 approval. The correction flow originally used a clearly labeled, non-delivering preview address pending O05; the owner supplied the public mailbox `mrksai2006@gmail.com` on 2026-12-24.
 
 ### Phase 7 — Produce history, downloads, and the release candidate
 
