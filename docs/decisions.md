@@ -120,3 +120,4 @@ When a proposal is approved, update its status and append a dated entry below. F
 | 2026-12-16 | D06–D10, D18–D25, D33, O01–O02 | Project owner approved both sets of defaults in the P0.1 review. | [EV0-01](./evals.md#phase-0--decisions-and-evidence-feasibility) · stack, hosting, ranking and freshness |
 | 2026-12-16 | O04–O05 | Verified the public repository; owner deferred the correction contact. | P0.1 · EV0-01 · deployment checks remain open above. |
 | 2026-12-16 | D16, O03 | Reviewed candidate sources and reuse rights. | P0.2 · EV0-02, EV0-03 · [worksheet and exclusions](./launchCoverage.md) |
+| 2026-12-24 | O03 | Froze the empty launch release `release-2026-12-23` and its first weekly snapshot for P7.3; no models, scores or recipes activated yet. | [P7.3 verification](./implementationPlan.md#phase-7--produce-history-downloads-and-the-release-candidate) · model data curation remains open under O03. |

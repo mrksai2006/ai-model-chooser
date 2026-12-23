@@ -558,7 +558,7 @@ Review results from 2026-12-20 use `tests/fixtures/phase-7/`. For two-week compa
 | EV7-02, 10, 19 | Report sourced changes once, ignoring absent imports, rechecks and expiry. | January 12 → 26 showed one new listing, two changes and one confirmed removal. Currency, billing terms, signup and quota changes survived. Expired `alpha-free` remained a dated reference without an action. | Pass |
 | EV7-03, 24 | Compare like evaluations and distinguish concurrent runs. | A replacement observation yielded 80 → 83 with both dates. The concurrent run at 89 was added separately. Changed evaluation identities produced no numeric delta. | Pass |
 | EV7-04, 05, 13, 27 | Preserve permitted joins, credits, CSV values and numeric types without leaking private fields. | All six files parsed. The shared score occurred once, formula-like CSV cells were inert, zero and unknown stayed distinct, and the private marker was absent. Credits matched their sources; blank credit failed at `sources[source-cc].attribution`. | Pass |
-| EV7-06 | Freeze approved inputs, inspect all 15 production rows, create the genuine first snapshot and compare two keyless builds. | Strict validation exited 1: `data/catalog.json` is missing. There is no reviewed `data/release.json`. Two isolated synthetic builds agreed on all 15 views, Home HTML and six downloads, but the production freeze awaits [O03](./decisions.md#8-items-to-resolve). | Blocked |
+| EV7-06 | Freeze approved inputs, inspect all 15 production rows, create the genuine first snapshot and compare two keyless builds. | Strict validation exited 1: `data/catalog.json` is missing. There is no reviewed `data/release.json`. Two isolated synthetic builds agreed on all 15 views, Home HTML and six downloads, but the production freeze awaits [O03](./decisions.md#8-items-to-resolve). | Blocked (closed 2026-12-24 below) |
 | EV7-07, 25, 26 | Apply history and export rights independently and preserve permitted changes across a rights gap. | Both history sections suppressed withdrawn facts. Frozen weeks alone exposed only the `control-free` update and a gap. The permitted output retained 3 models, 6 listings and 3 scores; the denied output had zero of each. | Pass |
 | EV7-11, 28, 29 | Reject corrupt weeks, reused release IDs and incomplete releases without changing stored history. | Duplicate and dangling references failed; 1.1.0 → 1.2.0 added no false changes. Interrupted publication left only the prior file. Reused IDs failed until corrected. Missing-input exit codes were 0, 1, 1, 1. | Pass |
 | EV7-12, 15, 20 | Check all release pins and serve complete, base-aware public downloads. | Five independent metadata mismatches named their fields. The empty sections had header-only CSVs and empty JSON arrays. All six links returned matching bytes; a missing generator failed the build. Main navigation stayed Home and Models. | Pass |
@@ -570,6 +570,18 @@ Review results from 2026-12-20 use `tests/fixtures/phase-7/`. For two-week compa
 **Verification:** `npm ci` succeeded. `npm run check` reported zero diagnostics. `npm run validate` reported the pre-data state. `npm run test:unit` passed 227 tests across 18 files, `npm run build` generated eight pre-data pages, and `npm run test:e2e` passed 35 tests. Evidence: [snapshots](../tests/unit/phase-7-snapshots.test.ts), [CLI](../tests/unit/phase-7-command.test.ts), [exports](../tests/unit/phase-7-exports.test.ts) and [browser checks](../tests/e2e/phase-7-pages.spec.ts).
 
 **Phase decision: 28 passed, 0 failed, 1 blocked.** Complete [P7.3](./implementationPlan.md#phase-7--produce-history-downloads-and-the-release-candidate) with approved inputs and rerun EV7-06 before closing the phase.
+
+### Phase 7 P7.3 closure — 2026-12-24
+
+**2026-12-24 UTC · Windows · Node 24.24.0 · Chromium 160.0.8195.19 · working tree based on `22466f4`.** Frozen an empty launch release while real model curation continues under [O03](./decisions.md#8-items-to-resolve).
+
+| Check | Expected behaviour | Actual behaviour | Result |
+| --- | --- | --- | --- |
+| EV7-06 | Freeze approved inputs, inspect all 15 coverage rows, create the first weekly snapshot and build keyless. | `data/catalog.json` (release `release-2026-12-23`, schema 1.2.0, `asOf` 2026-12-23T19:00:00.000Z) and `data/release.json` matched. `npm run validate -- --require-catalog` passed (0 models, 0 listings); `npm run snapshot` created `data/snapshots/2026-12-21.json`. The build emitted 8 pages and the six downloads and matched them in the build hook. All 15 views showed the explained no-approved-recipe gap; `/changes/` showed “No changes yet”; `dist/` contained no fixture, secret or restricted marker. | Pass for the empty launch release |
+
+**Verification:** `npm run check` 0 errors/warnings/hints; `npm run test:unit` 236 passed across 18 files; `npm run test:e2e` 35 passed. Fixture previews now use isolated Astro cache directories, opt out of the production export comparison when they substitute the catalog module, and force the absent-catalog state for pre-data checks.
+
+**Phase decision: 29 passed, 0 failed, 0 blocked** for the frozen empty launch release. Model and recipe data remain pending O03; adding them requires a new release ID and a new weekly snapshot.
 
 ## Phase 8 — Release verification, deployment, and recovery
 

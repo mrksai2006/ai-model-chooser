@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { isoAtOffset, P4_T0_MS as T0 } from '../fixtures/phase-4/catalog';
 import { f2Catalog, HOUR } from '../fixtures/phase-5/f2';
-import { homePreview } from '../fixtures/phase-5/preview';
+import { emptyPreview, homePreview } from '../fixtures/phase-5/preview';
 import { caveat, detailCatalog, modelName, providerLabel } from '../fixtures/phase-6/details';
 
 test.describe('Phase 6 reviewed fixture', () => {
@@ -213,10 +213,15 @@ test('EV6-05/15: catalog, actions and alternatives expire on the same F2 clock',
 for (const javaScriptEnabled of [true, false]) {
   test.describe(`Production shell with JavaScript ${javaScriptEnabled}`, () => {
     test.use({ javaScriptEnabled });
-    test('EV6-11/18: pending and unknown routes use honest, base-aware recovery', async ({ page, baseURL }) => {
-      await page.goto('models/');
-      await expect(page.getByRole('main')).toContainText('No models published yet');
-      await expect(page.locator('article, [data-catalog-status], input')).toHaveCount(0);
+    test('EV6-11/18: pending and unknown routes use honest, base-aware recovery', async ({ page, baseURL }, info) => {
+      const pending = await emptyPreview(info.outputPath(`pending-shell-${javaScriptEnabled}`));
+      try {
+        await page.goto(`${pending.home}models/`);
+        await expect(page.getByRole('main')).toContainText('No models published yet');
+        await expect(page.locator('article, [data-catalog-status], input')).toHaveCount(0);
+      } finally {
+        await pending.stop();
+      }
       const referrers: string[] = [];
       page.on('request', request => referrers.push(request.headers().referer ?? ''));
       for (const path of ['models/obsolete/', 'missing%2Fslug/', '%3Cimg%20id=evil%3E/?q=private-marker#test']) {

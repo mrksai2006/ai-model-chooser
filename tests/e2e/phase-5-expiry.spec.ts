@@ -1,9 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { build, preview } from 'astro';
+import { preview } from 'astro';
 import { buildHomeIndex } from '../../src/build/home-index.ts';
 import { P4_T0_MS as T0 } from '../fixtures/phase-4/catalog.ts';
 import { HOUR, loadProductionCatalog } from '../fixtures/phase-5/f2.ts';
+import { fixtureBuild } from '../fixtures/phase-5/preview';
 
 test('EV5-05 input: F2 includes a reserve, two A routes and paid-only Max evidence for B', () => {
   const index = buildHomeIndex(loadProductionCatalog().data);
@@ -51,7 +52,7 @@ test('EV5-05: switch provider before promoting a reserve, then explain the Free 
   { page }, testInfo,
 ) => {
   const outDir = testInfo.outputPath('f2-site');
-  await build({
+  await fixtureBuild({
     outDir, cacheDir: `${outDir}-astro-cache`, logLevel: 'error',
     vite: { resolve: { alias: [{
       find: /^.*\/build\/production-catalog(?:\.ts)?$/,

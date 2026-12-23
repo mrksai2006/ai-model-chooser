@@ -11,6 +11,9 @@ function catalogValidation() {
     name: 'catalog-validation',
     hooks: {
       'astro:build:start': () => {
+        // Test previews replace the catalog module in their own build, so the release
+        // inputs on disk cannot be used to verify their generated downloads.
+        if (process.env.AMC_SKIP_EXPORT_VERIFY === '1') return;
         const catalog = loadReviewedRelease();
         downloads = catalog && buildExports(catalog).files;
       },

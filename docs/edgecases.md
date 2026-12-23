@@ -754,6 +754,24 @@ Use the case IDs in tests and review notes. The work-block references point to t
 - **Observed:** Empty-directory validation exited 0 and strict validation exited 1. With metadata alone, ordinary validation and snapshot creation both exited 1 naming the missing catalog.
 - **Resolution and evidence:** `scripts/validate.ts` and `loadReviewedRelease` distinguish missing launch data from an incomplete release. The isolated CLI check created no snapshot for either missing-catalog state.
 
+### DB-058 — Fixture builds failed export verification once real data existed
+
+**P7.3 · Verified · EC-136 · [EV7-12](./evals.md#phase-7-review-checks)**
+
+- **Reproduce:** Run the browser suite after committing `data/catalog.json` while fixture previews substitute `production-catalog.ts`.
+- **Expected:** Fixture builds use only their substituted catalog; production builds still verify generated downloads against the release inputs.
+- **Observed:** The `astro:build:done` hook compared fixture downloads with the disk catalog and threw `Incorrect export: catalog.json`, failing 15 preview tests.
+- **Resolution and evidence:** Fixture previews set `AMC_SKIP_EXPORT_VERIFY=1` for their build only ([preview.ts](../tests/fixtures/phase-5/preview.ts), [phase-5-expiry.spec.ts](../tests/e2e/phase-5-expiry.spec.ts)); the production build still runs the comparison. `npm run test:e2e` passed 35 tests on 2026-12-24.
+
+### DB-059 — Empty preview built the committed catalog instead of the pre-data state
+
+**P7.3 · Verified · EC-136, EV5-06**
+
+- **Reproduce:** Run EV5-06 after committing `data/catalog.json`.
+- **Expected:** `emptyPreview` renders the dated pre-data Home with no `<time>` elements and the pending notice.
+- **Observed:** The pre-data assertion failed with 15 snapshot time elements because the default build read the committed catalog.
+- **Resolution and evidence:** `emptyPreview` substitutes an absent-catalog module. EV5-06 and the production-shell pending checks pass with JavaScript enabled and disabled; `npm run test:e2e` passed 35 tests on 2026-12-24.
+
 ### Recording a new case
 
 For each observed issue, copy the template below and assign the next `DB-###` ID. Link the relevant `EC-##` case when an anticipated behavior fails. Keep resolved entries with their regression evidence so later sessions can verify the fix.

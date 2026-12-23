@@ -1,0 +1,17 @@
+{
+  "release": {
+    "schemaVersion": "1.2.0",
+    "releaseId": "release-2026-12-23",
+    "asOf": "2026-12-23T19:00:00.000Z",
+    "methodologyVersion": "1.0.0",
+    "recipeVersions": {}
+  },
+  "models": [],
+  "providers": [],
+  "listings": [],
+  "benchmarks": [],
+  "scores": [],
+  "sources": [],
+  "evidence": [],
+  "recipes": []
+}
