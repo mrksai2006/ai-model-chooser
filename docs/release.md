@@ -10,14 +10,14 @@ Update this table for every published release or correction.
 
 | Item | Current value |
 | --- | --- |
-| Release ID | `release-2026-12-23` (empty launch catalog; no models or recipes yet) |
-| UTC `asOf` | `2026-12-23T19:00:00.000Z` |
+| Release ID | `auto-2026-12-24T03-01-10-102Z` (291 models, 382 listings: 24 free, 10 open self-host; recipes/scores pending) |
+| UTC `asOf` | `2026-12-24T03:01:10.102Z` |
 | Schema / methodology | `1.2.0` / `1.0.0` |
-| Weekly snapshots | `2026-12-21` (first snapshot; `/changes/` shows “No changes yet”) |
-| Frozen release commit | `31b425e` (catalog, release metadata, snapshot); contact mailbox `97718cd` |
-| Local verification | `npm run check` 0 errors; `validate -- --require-catalog` passed; 240 unit tests across 19 files passed (including 4 Phase 8 workflow-contract tests); 8-page build with six verified export files; 37 browser tests passed (including the Phase 8 no-JavaScript production acceptance and export checks) |
-| Open gaps | O03 real model data and recipes; O04 enable Pages and publish; live smoke test, manual accessibility review, and recovery rehearsal pending |
-| Next review date | 2026-12-30 (weekly policy review; also rerun after model data approval) |
+| Weekly snapshots | `2026-12-21` (empty launch snapshot; `/changes/` shows “No changes yet”) |
+| Frozen release commit | `31b425e` (empty launch catalog, release metadata, snapshot); data refreshed locally from OpenRouter and Hugging Face |
+| Local verification | `npm run check` 0 errors/0 hints; `validate -- --require-catalog` passed (291 models, 382 listings); 244 unit tests passed; 299-page build with six verified export files; 37 browser tests passed |
+| Open gaps | O03 benchmark scores and task recipes (Home shows the explained no-recipe gap); O04 enable Pages and publish; live smoke test, manual accessibility review, and recovery rehearsal pending |
+| Next review date | 2026-12-30 (weekly policy review; automatic refresh also runs Mondays at 06:00 UTC) |
 
 ## 2. Automated verification and deployment (P8.2)
 

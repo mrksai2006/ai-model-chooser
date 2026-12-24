@@ -28,7 +28,7 @@ const OpenRouterEntrySchema = z.object({
     output_modalities: z.array(z.string()).optional(),
   }).loose().optional(),
   supported_parameters: z.array(z.string()).optional(),
-  created: z.number().finite().optional(),
+  created: z.number().optional(),
 }).loose();
 
 const OpenRouterPayloadSchema = z.object({
@@ -39,7 +39,7 @@ const HuggingFaceEntrySchema = z.object({
   id: z.string().min(1),
   tags: z.array(z.string()).optional(),
   pipeline_tag: z.string().optional(),
-  downloads: z.number().finite().optional(),
+  downloads: z.number().optional(),
   lastModified: z.string().optional(),
 }).loose();
 
