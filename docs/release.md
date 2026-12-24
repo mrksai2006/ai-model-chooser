@@ -71,3 +71,9 @@ Record the release ID, commit, results, open gaps, and next review date in secti
 ### Weekly review
 
 Recheck free offers within 14 days, token prices within 30 days, and self-host/license claims within 90 days. Import locally, review the diff and 15-view coverage report, validate, run `npm run snapshot` at most once for the reviewed UTC week, rebuild and test, then publish through `main` and update section 1.
+
+## 5. Automatic weekly refresh (D37)
+
+`.github/workflows/refresh.yml` runs every Monday at 06:00 UTC (and on manual dispatch). It runs `scripts/refresh-catalog.ts`, which fetches keyless public metadata from OpenRouter Models and Hugging Face, rebuilds `data/catalog.json` and `data/release.json` with a new `auto-<timestamp>` release ID, validates, runs unit and browser tests, creates the weekly snapshot when a new UTC week begins, commits the refreshed data to `main`, and deploys the tested artifact. The deployment job is the only job with `pages: write` and `id-token: write`; credentials are not used for provider APIs.
+
+Limits of this first automatic version: benchmark scores and task recipes from LiveBench are not yet wired, so new models are Unrated until a permitted benchmark mapping is added; free limits, privacy/training policy and signup flags from OpenRouter are conservative (`unknown` where unverified); Artificial Analysis and LMArena remain excluded; OpenRouter Benchmarks needs a key and stays manual under D17.

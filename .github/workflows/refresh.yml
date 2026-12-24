@@ -1,0 +1,90 @@
+name: Refresh catalog
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up pinned Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --only-shell chromium
+      - name: Refresh catalog from public sources
+        run: node scripts/refresh-catalog.ts
+      - name: Validate release inputs
+        run: npm run validate -- --require-catalog
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Create weekly snapshot when due
+        run: npm run snapshot
+      - name: Build static site
+        run: npm run build
+      - name: Browser tests
+        run: npm run test:e2e
+      - name: Commit refreshed data
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- data; then
+            echo "No catalog changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/catalog.json data/release.json data/snapshots
+          git commit -m "chore(data): refresh catalog from public sources"
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+      - name: Upload tested site
+        uses: actions/upload-artifact@v4
+        with:
+          name: tested-dist
+          path: dist
+          if-no-files-found: error
+
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download tested site
+        uses: actions/download-artifact@v4
+        with:
+          name: tested-dist
+          path: dist
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

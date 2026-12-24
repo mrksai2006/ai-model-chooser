@@ -107,7 +107,7 @@ describe('Phase 8 — release verification and deployment', () => {
 
   it('EV8-03/08: main deployment builds and tests once, then scopes Pages writes to the deploy job', () => {
     const text = findWorkflow(
-      (workflow) => workflow.includes('actions/deploy-pages'),
+      (workflow) => workflow.includes('actions/deploy-pages') && /^\s+push:/m.test(workflow),
       'a deployment workflow using actions/deploy-pages is required',
     );
 
@@ -154,5 +154,38 @@ describe('Phase 8 — release verification and deployment', () => {
   it('EV8-10: the site ships no service worker or persistent offline cache', () => {
     expect(offlineCacheOffenders()).toEqual([]);
     expect(existsSync(resolve('public/sw.js'))).toBe(false);
+  });
+
+  it('EV9-01: weekly refresh fetches public sources, tests, then deploys the tested artifact', () => {
+    const text = findWorkflow(
+      (workflow) => /^\s*schedule:/m.test(workflow) && workflow.includes('scripts/refresh-catalog.ts'),
+      'a scheduled catalog refresh workflow is required',
+    );
+
+    expect(text).toMatch(/^\s*schedule:/m);
+    expect(text).toContain('workflow_dispatch:');
+    expect(text).toMatch(/^concurrency:/m);
+    expect(text).not.toMatch(/cancel-in-progress:\s*true/);
+    expect(text).toMatch(READ_ONLY_PERMISSIONS);
+
+    const refresh = jobBlock(text, 'refresh');
+    const deployJob = jobBlock(text, 'deploy');
+    expect(refresh, 'refresh workflow requires a refresh job').not.toBe('');
+    expect(deployJob, 'refresh workflow requires a deploy job').not.toBe('');
+
+    expect(refresh).toContain('scripts/refresh-catalog.ts');
+    expect(refresh).toContain('actions/upload-artifact');
+    expect(refresh).toMatch(/contents:\s*write/);
+    expect(refresh).not.toMatch(/\b(pages|id-token):\s*write\b/);
+    expect(refresh).toContain('git commit');
+    expect(deployJob).toMatch(/needs:[\s\S]{0,80}?refresh/);
+    expect(deployJob).toContain('actions/download-artifact');
+    expect(deployJob).toContain('actions/upload-pages-artifact');
+    expect(deployJob).toContain('actions/deploy-pages');
+    expect(deployJob).toMatch(/pages:\s*write/);
+    expect(deployJob).toMatch(/id-token:\s*write/);
+    expect(deployJob).not.toMatch(NON_PAGES_WRITE_PERMISSION);
+    expect(deployJob).not.toContain('npm ci');
+    expect(deployJob).not.toContain('npm run build');
   });
 });
